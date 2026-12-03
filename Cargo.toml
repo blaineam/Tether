@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/tether-core", "crates/triadd-core", "crates/triadd-wasm", "crates/triadd-ffi"]
+members = ["crates/tether-core", "crates/triadd-core", "crates/triadd-wasm", "crates/triadd-ffi", "crates/zap-core", "crates/zap-wasm"]
 
 [workspace.package]
 edition = "2021"
