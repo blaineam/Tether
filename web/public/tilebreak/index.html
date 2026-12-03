@@ -4,43 +4,80 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Tilebreak · Play</title>
+<link rel="icon" href="assets/icon-64.png">
+<meta name="theme-color" content="#211a14">
 <style>
-:root{--bg:#0e1116;--card:#171b22;--ink:#e8ecf2;--dim:#8a93a3;--line:#262c36;--acc:#5b8cff;--ok:#20b486;--bad:#e5484d}
-@media (prefers-color-scheme: light){:root{--bg:#f3f5f8;--card:#fff;--ink:#12151a;--dim:#5d6676;--line:#dde2ea;--acc:#2f5fe0;--ok:#118a67;--bad:#cc2f35}}
-*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif}
-main{max-width:640px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) 16px 32px}
-h1{font-size:22px;margin:8px 0 2px}p.sub{color:var(--dim);margin:0 0 14px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0}
-button,input,select{font:inherit;border-radius:12px;border:1px solid var(--line);padding:11px 14px;background:var(--card);color:var(--ink)}
-button{cursor:pointer}button.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+:root{--bgT:#211a14;--bgM:#33210f;--bgB:#140d08;--card:#2b2118;--panel:rgba(0,0,0,.45);--ink:#f6efe2;--dim:#b9ab98;--line:rgba(255,255,255,.14);--acc:#4fd3e0;--onacc:#06262a;--ok:#5fd68a;--bad:#ff7a7a;--face:#faf4e8;--bevel:#cabfa8;--stroke:#73706a;--hl:rgba(255,255,255,.55)}
+html[data-theme=jade]{--bgT:#0d2119;--bgM:#122e26;--bgB:#0a140f;--card:#16342b;--acc:#73d98c;--onacc:#06200f;--face:#d9ebd1;--bevel:#80a880;--stroke:#334a38}
+html[data-theme=midnight]{--bgT:#05070f;--bgM:#0d121f;--bgB:#000;--card:#131a2b;--acc:#8cb3ff;--onacc:#07122b;--face:#1f2433;--bevel:#0f121a;--stroke:#738cd9;--hl:rgba(128,166,242,.35)}
+html[data-theme=cherry]{--bgT:#2e0f1a;--bgM:#471a2e;--bgB:#1a080f;--card:#3b1626;--acc:#ff8db8;--onacc:#3a0a1e;--face:#fdeef0;--bevel:#d9a8b3;--stroke:#8c4d61}
+html[data-theme=cyber]{--bgT:#0a0519;--bgM:#140a38;--bgB:#000;--card:#1a1033;--acc:#33ffee;--onacc:#00221f;--face:#1a142e;--bevel:#0d0a1a;--stroke:#ff33d9;--hl:rgba(102,255,242,.35)}
+@media (prefers-color-scheme: light){html:not([data-theme]),html[data-theme=ivory]{--bgT:#f6efe2;--bgM:#efe3cf;--bgB:#e6d6bd;--card:#fffaf0;--panel:rgba(255,255,255,.7);--ink:#2b2118;--dim:#6b5d4d;--line:rgba(60,40,20,.2);--acc:#0a7f8c;--onacc:#fff;--ok:#16794a;--bad:#b3261e}}
+*{box-sizing:border-box}
+html{background:var(--bgB)}
+body{margin:0;min-height:100vh;color:var(--ink);font:16px/1.4 ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;background:linear-gradient(var(--bgT),var(--bgM) 45%,var(--bgB)) fixed}
+main{max-width:640px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(32px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.motes{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
+.motes i{position:absolute;width:5px;height:5px;border-radius:50%;background:var(--acc);opacity:.0;animation:mote 11s linear infinite}
+@keyframes mote{0%{opacity:0;transform:translateY(0)}20%{opacity:.35}100%{opacity:0;transform:translateY(-120px)}}
+main{position:relative;z-index:1}
+.hero{text-align:center;padding:8px 0 4px}
+.stack{position:relative;height:120px;width:200px;margin:0 auto 6px}
+.stack .t{position:absolute;top:10px;width:78px;height:100px;border-radius:16px;background:var(--face);box-shadow:5px 7px 0 var(--bevel),0 14px 24px rgba(0,0,0,.35);overflow:hidden}
+.stack .t:before{content:"";position:absolute;left:10px;right:10px;top:6px;height:12px;border-radius:8px;background:var(--hl)}
+.stack .t.l{left:18px;transform:rotate(-12deg)}.stack .t.r{right:18px;transform:rotate(12deg)}.stack .t.c{left:61px;top:0;z-index:2}
+.stack .t.l:after{content:"";position:absolute;left:22px;top:34px;width:34px;height:34px;border-radius:9px;background:#d1494d;transform:rotate(45deg)}
+.stack .t.r:after{content:"♣";position:absolute;inset:0;display:grid;place-items:center;font-size:52px;color:#2d8c4d}
+.stack .t.c:after{content:"🔥";position:absolute;inset:0;display:grid;place-items:center;font-size:58px;color:#d9482b;padding-top:10px}
+h1{font-size:44px;line-height:1.05;margin:0;font-weight:900;letter-spacing:-.02em;color:var(--ink)}
+h1 span{color:var(--acc)}
+p.sub{color:var(--dim);margin:4px 0 16px;font-weight:600;letter-spacing:.04em}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:16px;margin:12px 0;backdrop-filter:blur(8px)}
+button,input,select{font:inherit;font-weight:600;border-radius:14px;border:1px solid var(--line);padding:11px 14px;min-height:44px;background:var(--card);color:var(--ink)}
+button{cursor:pointer;transition:transform .12s,filter .12s}button:active{transform:scale(.97)}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,#board:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.primary{background:var(--acc);border-color:transparent;color:var(--onacc);font-weight:800;font-size:19px;min-height:54px;border-radius:18px;box-shadow:0 6px 22px color-mix(in srgb,var(--acc) 35%,transparent)}
 button:disabled{opacity:.45;cursor:default}
 .row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1;min-width:120px}
-label{display:block;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin:12px 0 6px}
+label{display:block;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin:12px 0 6px}
 input.code{text-transform:uppercase;letter-spacing:.2em;text-align:center;width:100%}
-.big{font-size:34px;letter-spacing:.25em;text-align:center;font-weight:700;margin:6px 0}
-.seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}.seg button{border:0;border-radius:0;flex:1;background:transparent}
-.seg button.on{background:var(--acc);color:#fff}
-.hidden{display:none}.dim{color:var(--dim)}
-.hud{display:flex;justify-content:space-between;gap:8px;font-variant-numeric:tabular-nums;margin-bottom:8px}
-.hud div{flex:1;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 4px}
-.hud b{display:block;font-size:19px}.hud span{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
-#board{width:100%;border-radius:16px;background:#1b3a35;display:block;touch-action:manipulation}
-.tools{display:flex;gap:8px;margin:10px 0}.tools button{flex:1}
-.score{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)}.score:last-child{border:0}
-#overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:5}
-#overlay .card{max-width:420px;width:100%;text-align:center}
+.big{font-size:38px;letter-spacing:.25em;text-align:center;font-weight:900;margin:6px 0;color:var(--acc)}
+.seg{display:flex;gap:6px;background:var(--panel);border-radius:18px;padding:4px}.seg button{border:0;flex:1;background:transparent;border-radius:14px;color:var(--dim)}
+.seg button.on{background:var(--acc);color:var(--onacc)}
+.themes{display:flex;gap:10px;justify-content:center;margin:6px 0 2px}.themes button{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;border:3px solid transparent;box-shadow:inset 0 0 0 2px rgba(255,255,255,.25)}.themes button.on{border-color:var(--ink)}
+.hidden{display:none!important}.dim{color:var(--dim)}
+.hud{display:flex;gap:8px;font-variant-numeric:tabular-nums;margin-bottom:10px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:10px 6px}
+.hud div{flex:1;text-align:center}
+.hud b{display:block;font-size:20px;font-weight:900;transition:transform .15s}.hud b.pop{transform:scale(1.25)}.hud #hScore{color:var(--acc)}
+.hud span{font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+#game{padding:12px;position:relative}
+#boardWrap{position:relative;border-radius:16px;overflow:hidden}
+#board{width:100%;display:block;touch-action:manipulation;margin:0 auto}
+#fx{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.pop-s{position:absolute;font-weight:900;font-size:22px;color:var(--ink);text-shadow:0 2px 6px rgba(0,0,0,.6);animation:rise .9s ease-out forwards}
+@keyframes rise{from{opacity:1;transform:translate(-50%,0)}to{opacity:0;transform:translate(-50%,-48px)}}
+.tools{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}.tools button{display:flex;flex-direction:column;align-items:center;gap:0;line-height:1.2;padding:8px 4px;background:var(--panel)}.tools small{color:var(--bad);font-size:12px;font-weight:700}
+.score{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}.score:last-child{border:0}
+#overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;z-index:5}
+#overlay .card{max-width:420px;width:100%;text-align:center;background:var(--card);animation:rise2 .3s ease-out}
+@keyframes rise2{from{opacity:0;transform:translateY(16px) scale(.97)}}
+#overlay h2{font-size:30px;font-weight:900;color:var(--acc)}
+a{color:var(--acc)}
+.foot{text-align:center;color:var(--dim);font-size:13px;margin-top:14px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
-<body><main>
-<h1>Tilebreak</h1><p class="sub">Mahjong solitaire. Play solo, or with a friend on the same board.</p>
+<body><div class="motes" aria-hidden="true"></div><main>
+<div class="hero"><div class="stack" aria-hidden="true"><div class="t l"></div><div class="t r"></div><div class="t c"></div></div><h1>Tile<span>break</span></h1><p class="sub">Match. Combo. Clear.</p></div>
 
 <section id="home" class="card">
+  <div class="themes" id="themes" role="group" aria-label="Theme"></div>
   <label>Name</label><input id="name" maxlength="16" placeholder="Your name" style="width:100%">
   <label>Board</label>
-  <div class="seg" id="modeSeg"><button data-m="classic" class="on">Classic · 144</button><button data-m="arcade">Arcade · fewer, bigger</button></div>
+  <div class="seg" id="modeSeg"><button data-m="classic" class="on">Classic</button><button data-m="arcade">Arcade</button></div>
   <div class="row"><div><label>Layout</label><select id="layout" style="width:100%"></select></div>
-  <div><label>Matching</label><select id="rules" style="width:100%"><option value="american">American (flowers/seasons match)</option><option value="strict">Strict (identical only)</option></select></div></div>
-  <div class="row" style="margin-top:14px"><button id="solo" class="primary">Play solo</button><button id="together">Play with a friend…</button></div>
+  <div><label>Matching</label><select id="rules" style="width:100%"><option value="american">American</option><option value="strict">Strict</option></select></div></div>
+  <p class="dim" id="modeNote" style="margin:8px 0 0;text-align:center;font-size:14px">144 tiles, the full set</p><div class="row" style="margin-top:12px"><button id="solo" class="primary">▶ Play</button><button id="together">Play with a friend…</button></div>
 </section>
 
 <section id="join" class="card hidden">
@@ -61,14 +98,14 @@ input.code{text-transform:uppercase;letter-spacing:.2em;text-align:center;width:
 </section>
 
 <section id="game" class="card hidden">
-  <div class="hud"><div><b id="hScore">0</b><span>Score</span></div><div><b id="hCombo">0</b><span>Combo</span></div><div><b id="hLeft">0</b><span>Left</span></div><div><b id="hTime">0:00</b><span>Time</span></div></div>
-  <canvas id="board"></canvas>
-  <div class="tools"><button id="tHint">Hint −30</button><button id="tShuffle">Shuffle −120</button><button id="tUndo">Undo −250</button></div>
+  <div class="hud"><div><span>Time</span><b id="hTime">0:00</b></div><div><span>Score</span><b id="hScore">0</b></div><div><span>Combo</span><b id="hCombo">0</b></div><div><span>Left</span><b id="hLeft">0</b></div></div>
+  <div id="boardWrap"><canvas id="board" role="img" aria-label="Tilebreak board"></canvas><div id="fx"></div></div>
+  <div class="tools"><button id="tHint">Hint<small>−30</small></button><button id="tUndo">Undo<small>−250</small></button><button id="tShuffle">Shuffle<small>−120</small></button></div>
   <div class="dim" id="status" style="text-align:center;min-height:22px"></div>
   <div id="side" style="margin-top:8px"></div>
   <div class="row" style="margin-top:8px"><button id="quit">Menu</button></div>
 </section>
-</main>
+<p class="foot">No ads · No tracking</p></main>
 <div id="overlay" class="hidden"><div class="card" id="ovl"></div></div>
 <script type="module" src="tilebreak.js"></script>
 </body></html>
