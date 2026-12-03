@@ -25,13 +25,17 @@ public final class Lobby {
     public let client: RelayClient
     /// Public base of the web guest client, e.g. `https://tether.example.workers.dev`.
     public let baseURL: URL
+    /// Path of the game's web guest page on `baseURL` (default `/`; e.g. `/shooter/`, `/tilebreak/`).
+    public let invitePath: String
     @ObservationIgnored private var pump: Task<Void, Never>?
     @ObservationIgnored private var dispatch: [@MainActor (Int, Data) -> Void] = []
     @ObservationIgnored private var finishers: [@MainActor () -> Void] = []
 
     public init(baseURL: URL, displayName: String = "Player", transport: Transport = WebSocketTransport(),
-                policy: ReconnectPolicy = ReconnectPolicy(), pingInterval: TimeInterval = 20) {
+                policy: ReconnectPolicy = ReconnectPolicy(), pingInterval: TimeInterval = 20,
+                invitePath: String = "/") {
         self.baseURL = baseURL
+        self.invitePath = invitePath
         self.displayName = displayName
         client = RelayClient(baseURL: baseURL, transport: transport, policy: policy, pingInterval: pingInterval)
         startPump()
@@ -101,11 +105,11 @@ public final class Lobby {
 
     // MARK: invite
 
-    public var inviteURL: URL? { code.flatMap { Self.inviteURL(base: baseURL, code: $0) } }
+    public var inviteURL: URL? { code.flatMap { Self.inviteURL(base: baseURL, code: $0, path: invitePath) } }
 
-    public static func inviteURL(base: URL, code: String) -> URL? {
+    public static func inviteURL(base: URL, code: String, path: String = "/") -> URL? {
         guard var c = URLComponents(url: base, resolvingAgainstBaseURL: false) else { return nil }
-        c.path = "/"
+        c.path = path
         c.queryItems = [URLQueryItem(name: "c", value: code)]
         return c.url
     }
