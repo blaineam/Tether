@@ -3,71 +3,59 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Zap · Join</title>
-<style>
-:root{--bg:#0e1116;--card:#171b22;--ink:#e8ecf2;--dim:#8a93a3;--line:#262c36;--acc:#1fb6ff;--zap:#ff4d6d;--ok:#33c27a}
-@media (prefers-color-scheme: light){:root{--bg:#f3f5f8;--card:#fff;--ink:#12151a;--dim:#5d6676;--line:#dde2ea;--acc:#0a84c6;--zap:#d6264a;--ok:#1c9a5c}}
-*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif}
-main{max-width:520px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) 16px 32px}
-h1{font-size:22px;margin:8px 0 2px}p.sub{color:var(--dim);margin:0 0 18px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0}
-button,input,select{font:inherit;border-radius:12px;border:1px solid var(--line);padding:12px 14px;background:var(--card);color:var(--ink)}
-button.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
-button:disabled{opacity:.5}
-.row{display:flex;gap:8px}.row>*{flex:1}
-input{width:100%}
-#code{text-transform:uppercase;letter-spacing:.2em;text-align:center}
-.code{font-size:34px;letter-spacing:.25em;text-align:center;font-weight:700;margin:6px 0}
-.mode{font-size:12px;letter-spacing:.14em;color:var(--dim);text-transform:uppercase}
-.q{font-size:20px;font-weight:600;margin:10px 0 14px}
-.ans{display:block;width:100%;text-align:left;margin:8px 0}
-.ans.right{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 20%,var(--card))}
-.ans.wrong{border-color:var(--zap);background:color-mix(in srgb,var(--zap) 20%,var(--card))}
-.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--acc);width:100%}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}
-.tile{aspect-ratio:1;font-size:28px;font-weight:700;display:flex;align-items:center;justify-content:center}
-.tile.up{background:var(--acc);color:#fff;border-color:var(--acc)}.tile.zap{background:var(--zap);border-color:var(--zap);color:#fff}
-.score{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)}.score:last-child{border:0}
-.hidden{display:none}.dim{color:var(--dim)}a{color:var(--acc)}
-</style>
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0B1026">
+<title>Zap · Electric Trivia</title>
+<link rel="icon" href="/assets/zap/bolt.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/zap.css">
 </head>
-<body><main>
-<h1>Zap</h1><p class="sub">Real-time trivia duel in your browser. <a href="/">Tri-Add</a> · Questions from the <a href="https://opentdb.com">Open Trivia Database</a> (CC BY-SA 4.0, <a href="/zap/ATTRIBUTION.md">details</a>).</p>
+<body>
+<canvas id="bolt" aria-hidden="true"></canvas><div id="flash" aria-hidden="true"></div>
+<main>
+<header class="brand">
+  <div class="mark"><img src="/assets/zap/bolt.svg" alt="" width="84" height="84"></div>
+  <h1 class="logo">ZAP</h1>
+  <div class="tag">Electric Trivia</div>
+</header>
 
 <section id="home" class="card">
-  <div class="row"><input id="name" maxlength="16" placeholder="Your name"></div>
-  <div class="row" style="margin-top:10px"><select id="lang"></select></div>
-  <div class="row" style="margin-top:10px"><input id="code" maxlength="8" placeholder="CODE"><button id="join" class="primary">Join</button></div>
-  <p class="dim" style="margin:12px 0 0;font-size:14px">Hosting? <a href="#" id="host">Create a lobby</a></p>
+  <div class="row"><input id="name" maxlength="16" placeholder="Your name" aria-label="Your name" autocomplete="nickname"></div>
+  <div class="row"><select id="lang" aria-label="Language"></select></div>
+  <div class="row"><input id="code" maxlength="8" placeholder="CODE" aria-label="Lobby code" autocapitalize="characters"><button id="join" class="primary">Join</button></div>
+  <div class="row"><button id="host" class="primary violet">Host a duel</button></div>
+  <div id="msg" role="status"></div>
 </section>
 
 <section id="lobby" class="card hidden">
   <div class="mode">Lobby code</div><div class="code" id="lcode"></div>
   <div id="roster"></div>
   <div id="hostctl" class="hidden">
-    <div class="row" style="margin-top:12px"><select id="cat"></select><select id="rounds"><option>5</option><option selected>7</option><option>10</option></select></div>
+    <div class="row"><select id="cat" aria-label="Category"></select><select id="rounds" aria-label="Rounds"><option>5</option><option selected>7</option><option>10</option></select></div>
   </div>
-  <div class="row" style="margin-top:12px">
+  <div class="row">
     <button id="share">Copy invite link</button>
     <button id="start" class="primary hidden">Start duel</button>
   </div>
-  <p class="dim" id="wait" style="font-size:14px">Waiting for the host to start…</p>
+  <p class="dim" id="wait" style="font-size:14px;text-align:center">Waiting for the host to start…</p>
 </section>
 
-<section id="game" class="card hidden">
-  <div class="mode" id="gmeta"></div>
-  <div class="bar"><i id="timer"></i></div>
-  <div class="q" id="prompt"></div>
+<section id="game" class="hidden">
+  <div class="topbar" id="topbar"><span class="round" id="gmeta"></span>
+    <div class="ring" id="ring" role="timer" aria-label="Time left"><svg viewBox="0 0 48 48"><circle class="tr" cx="24" cy="24" r="21"/><circle class="pg" id="timer" cx="24" cy="24" r="21" stroke-dasharray="131.95" stroke-dashoffset="0"/></svg><b id="secs"></b></div>
+  </div>
+  <div class="chips" id="scores"></div>
+  <div class="q" id="prompt" aria-live="polite"></div>
   <div id="answers"></div>
   <div id="drawbox" class="hidden">
-    <div class="dim" id="drawmsg"></div>
+    <div class="luck" id="drawmsg"></div>
+    <div class="pot">Round pot <b id="pot">0</b></div>
     <div class="grid" id="grid"></div>
-    <button id="lock" class="primary">Bank it</button>
+    <button id="lock" class="primary lock" style="width:100%">Lock</button>
   </div>
-  <div class="dim" id="status" style="text-align:center;margin-top:8px"></div>
-  <div id="scores" style="margin-top:12px"></div>
-  <button id="again" class="primary hidden" style="width:100%;margin-top:12px">Rematch</button>
+  <div id="status" role="status"></div>
+  <button id="again" class="primary hidden">Rematch</button>
 </section>
+<p class="sub"><a href="/">Tri-Add</a> · Questions from the <a href="https://opentdb.com">Open Trivia Database</a> (CC BY-SA 4.0, <a href="/zap/ATTRIBUTION.md">details</a>)</p>
 </main>
 <script type="module" src="zap.js"></script>
 </body></html>
