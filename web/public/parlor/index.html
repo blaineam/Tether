@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Parlor: play Bumper Bash</title>
+<style>
+  :root { --bg:#0b0820; --panel:#150f36; --cyan:#2ee6ff; --mint:#3dffb0; --pink:#ff3d99; --violet:#9a6bff; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:#fff; font:16px/1.4 system-ui,-apple-system,sans-serif; min-height:100dvh; display:flex; flex-direction:column; align-items:center; padding:16px; touch-action:manipulation; }
+  h1 { margin:8px 0 2px; font-size:1.5rem; } .sub { color:#a9a4c9; margin:0 0 14px; text-align:center; }
+  .card { background:var(--panel); border-radius:14px; padding:16px; width:100%; max-width:480px; }
+  input[type=text] { width:100%; padding:10px 12px; border-radius:10px; border:1px solid #ffffff22; background:#0b0820; color:#fff; font-size:1rem; margin:6px 0 10px; }
+  button { font:inherit; font-weight:700; border:0; border-radius:10px; padding:10px 16px; background:var(--cyan); color:#000; cursor:pointer; }
+  button.alt { background:#ffffff1a; color:#fff; } button:disabled { opacity:.4; }
+  .row { display:flex; align-items:center; gap:10px; padding:8px 10px; background:#0b0820; border-radius:10px; margin:6px 0; }
+  .chip { background:var(--cyan); color:#000; font:700 12px ui-monospace,monospace; border-radius:99px; padding:3px 8px; } .chip.spec { background:#9a6bff80; color:#fff; }
+  .err { color:var(--pink); } .muted { color:#a9a4c9; font-size:.9rem; }
+  #game { display:none; width:100%; max-width:900px; flex-direction:column; align-items:center; gap:8px; }
+  canvas { width:100%; max-width:min(900px, calc((100dvh - 150px) * 4 / 3)); aspect-ratio:4/3; image-rendering:pixelated; background:#000; border-radius:8px; }
+  #hud { font:700 12px ui-monospace,monospace; color:#000; display:flex; gap:8px; min-height:22px; } #hud span { padding:2px 8px; border-radius:99px; background:var(--mint); }
+  #hud span.bad { background:var(--pink); }
+  #pad { display:none; width:100%; max-width:480px; justify-content:space-between; align-items:center; user-select:none; -webkit-user-select:none; }
+  .dp { display:grid; grid-template-columns:repeat(3,56px); grid-template-rows:repeat(3,56px); gap:4px; } .pb { background:#ffffff22; border-radius:12px; display:flex; align-items:center; justify-content:center; font-weight:800; }
+  .pb.on { background:var(--cyan); color:#000; }
+  @media (pointer:coarse) { #pad { display:flex; } }
+</style>
+</head>
+<body>
+<h1>Parlor</h1>
+<p class="sub">Play Bumper Bash with friends. Free, no account.</p>
+<div id="join" class="card">
+  <label class="muted">Room code</label><input id="code" type="text" maxlength="8" autocapitalize="characters" autocomplete="off">
+  <label class="muted">Your name</label><input id="name" type="text" maxlength="20" autocomplete="off">
+  <label class="muted"><input id="watch" type="checkbox"> Just watch</label>
+  <p id="jerr" class="err"></p>
+  <button id="joinBtn">Join</button>
+</div>
+<div id="lobby" class="card" style="display:none">
+  <div class="muted">Room <b id="rcode"></b> · <span id="rgame"></span></div>
+  <div id="roster"></div>
+  <label class="muted">Your name</label><input id="rename" type="text" maxlength="20">
+  <button id="readyBtn">I'm ready</button>
+  <p id="lmsg" class="muted">The host starts the game when everyone is ready.</p>
+</div>
+<div id="game"><div id="hud"></div><canvas id="cv" width="320" height="240"></canvas>
+  <div id="pad"><div class="dp"><div></div><div class="pb" data-b="4">▲</div><div></div><div class="pb" data-b="6">◀</div><div></div><div class="pb" data-b="7">▶</div><div></div><div class="pb" data-b="5">▼</div><div></div></div>
+  <div style="display:flex;gap:10px"><div class="pb" data-b="3" style="width:64px;height:40px">START</div><div class="pb" data-b="8" style="width:72px;height:72px">DASH</div></div></div>
+  <p class="muted">Arrows/WASD move · Z or Space dash · Enter joins/starts</p></div>
+<script type="module" src="./parlor.js"></script>
+</body>
+</html>
