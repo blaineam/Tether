@@ -70,10 +70,15 @@ public struct LobbyView: View {
             if let url = lobby.inviteURL, let code = lobby.code {
                 qr
                 Text(code).font(.system(size: 40, weight: .heavy, design: .monospaced)).kerning(6)
+                #if os(tvOS)
+                // No share sheet on Apple TV: show the link to type or scan with a phone.
+                Text(url.absoluteString).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                #else
                 ShareLink(item: url, message: Text("Join my game")) {
                     Label("Share invite link", systemImage: "square.and.arrow.up")
                         .frame(maxWidth: .infinity).padding(.vertical, 12)
                 }.buttonStyle(.bordered).tint(Self.accent)
+                #endif
             } else if busy || lobby.lastError == nil {
                 ProgressView("Creating lobby…").padding(.vertical, 40)
             } else {
