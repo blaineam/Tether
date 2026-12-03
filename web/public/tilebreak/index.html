@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tilebreak · Play</title>
+<style>
+:root{--bg:#0e1116;--card:#171b22;--ink:#e8ecf2;--dim:#8a93a3;--line:#262c36;--acc:#5b8cff;--ok:#20b486;--bad:#e5484d}
+@media (prefers-color-scheme: light){:root{--bg:#f3f5f8;--card:#fff;--ink:#12151a;--dim:#5d6676;--line:#dde2ea;--acc:#2f5fe0;--ok:#118a67;--bad:#cc2f35}}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) 16px 32px}
+h1{font-size:22px;margin:8px 0 2px}p.sub{color:var(--dim);margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0}
+button,input,select{font:inherit;border-radius:12px;border:1px solid var(--line);padding:11px 14px;background:var(--card);color:var(--ink)}
+button{cursor:pointer}button.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1;min-width:120px}
+label{display:block;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin:12px 0 6px}
+input.code{text-transform:uppercase;letter-spacing:.2em;text-align:center;width:100%}
+.big{font-size:34px;letter-spacing:.25em;text-align:center;font-weight:700;margin:6px 0}
+.seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}.seg button{border:0;border-radius:0;flex:1;background:transparent}
+.seg button.on{background:var(--acc);color:#fff}
+.hidden{display:none}.dim{color:var(--dim)}
+.hud{display:flex;justify-content:space-between;gap:8px;font-variant-numeric:tabular-nums;margin-bottom:8px}
+.hud div{flex:1;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 4px}
+.hud b{display:block;font-size:19px}.hud span{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+#board{width:100%;border-radius:16px;background:#1b3a35;display:block;touch-action:manipulation}
+.tools{display:flex;gap:8px;margin:10px 0}.tools button{flex:1}
+.score{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)}.score:last-child{border:0}
+#overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:5}
+#overlay .card{max-width:420px;width:100%;text-align:center}
+</style>
+</head>
+<body><main>
+<h1>Tilebreak</h1><p class="sub">Mahjong solitaire. Play solo, or with a friend on the same board.</p>
+
+<section id="home" class="card">
+  <label>Name</label><input id="name" maxlength="16" placeholder="Your name" style="width:100%">
+  <label>Board</label>
+  <div class="seg" id="modeSeg"><button data-m="classic" class="on">Classic · 144</button><button data-m="arcade">Arcade · fewer, bigger</button></div>
+  <div class="row"><div><label>Layout</label><select id="layout" style="width:100%"></select></div>
+  <div><label>Matching</label><select id="rules" style="width:100%"><option value="american">American (flowers/seasons match)</option><option value="strict">Strict (identical only)</option></select></div></div>
+  <div class="row" style="margin-top:14px"><button id="solo" class="primary">Play solo</button><button id="together">Play with a friend…</button></div>
+</section>
+
+<section id="join" class="card hidden">
+  <div class="row"><input id="code" class="code" maxlength="8" placeholder="CODE"><button id="joinBtn" class="primary">Join</button></div>
+  <p class="dim" style="margin:12px 0 0;font-size:14px">Hosting? <a href="#" id="host" style="color:var(--acc)">Create a lobby</a> · <a href="#" id="backHome" style="color:var(--acc)">Back</a></p>
+</section>
+
+<section id="lobby" class="card hidden">
+  <div class="dim" style="font-size:12px;letter-spacing:.14em;text-transform:uppercase">Lobby code</div><div class="big" id="lcode"></div>
+  <div id="roster"></div>
+  <div id="hostOnly" class="hidden">
+    <label>Mode</label>
+    <div class="seg" id="netSeg"><button data-m="coop" class="on">Co-op · one shared board</button><button data-m="race">Race · same board each</button></div>
+    <p class="dim" style="font-size:13px;margin:8px 0 0">Co-op: you both clear one board; every match counts for the team. Race: you each get the identical board; first to clear wins.</p>
+  </div>
+  <div class="row" style="margin-top:12px"><button id="share">Copy invite link</button><button id="start" class="primary hidden">Start</button></div>
+  <p class="dim" id="wait" style="font-size:14px">Waiting for the host to start…</p>
+</section>
+
+<section id="game" class="card hidden">
+  <div class="hud"><div><b id="hScore">0</b><span>Score</span></div><div><b id="hCombo">0</b><span>Combo</span></div><div><b id="hLeft">0</b><span>Left</span></div><div><b id="hTime">0:00</b><span>Time</span></div></div>
+  <canvas id="board"></canvas>
+  <div class="tools"><button id="tHint">Hint −30</button><button id="tShuffle">Shuffle −120</button><button id="tUndo">Undo −250</button></div>
+  <div class="dim" id="status" style="text-align:center;min-height:22px"></div>
+  <div id="side" style="margin-top:8px"></div>
+  <div class="row" style="margin-top:8px"><button id="quit">Menu</button></div>
+</section>
+</main>
+<div id="overlay" class="hidden"><div class="card" id="ovl"></div></div>
+<script type="module" src="tilebreak.js"></script>
+</body></html>

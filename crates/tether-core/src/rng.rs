@@ -9,6 +9,12 @@ impl SeededRng {
         Self { state: if seed == 0 { 0x9E37_79B9_7F4A_7C15 } else { seed } }
     }
 
+    /// Raw generator state, for snapshots (restore with `from_state`).
+    pub fn state(&self) -> u64 { self.state }
+
+    /// Rebuild from a value returned by `state()` (no zero-seed remap).
+    pub fn from_state(state: u64) -> Self { Self { state } }
+
     pub fn next_u64(&mut self) -> u64 {
         self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.state;
