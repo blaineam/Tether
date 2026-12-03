@@ -38,3 +38,8 @@ Race rules (faster correct answer draws; ties → host) are ported from the app'
 `crates/wiseflyer-core` (fixed-step integrator, models, ghosts; see its `DESIGN.md`), `crates/wiseflyer-wasm`, `tools/wiseflyer-ref-swift` (Swift reference + golden generator),
 `web/public/wiseflyer/` (canvas page: solo + ghost, N-player race over the relay), gates `web/wiseflyer-parity.mjs` and `relay/e2e-wiseflyer.mjs`.
 Web WASM: `wasm-pack build crates/wiseflyer-wasm --target web --release --out-dir ../../web/public/wiseflyer/pkg`.
+
+## Kern (word game)
+- `crates/kern-core` — Kern engine ported from `KernCore` (DAWG reader, seeded Wheel/Search/Chain boards, daily seeds via SHA-256, par + scoring, PlayClock). Data is passed in as bytes; see `crates/kern-core/NOTICE.md` for word-list licensing.
+- `crates/kern-wasm` — browser/Node binding. `web/public/kern/` is the offline daily-puzzle page.
+- `tools/golden-kern` — golden vectors from the real KernCore (405 dates × 3 modes, dictionary probes, solver, scoring, clock). Gates: `cargo test -p kern-core`, `node web/kern-wasm-parity.mjs`.

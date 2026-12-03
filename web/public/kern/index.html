@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kern · Daily</title>
+<style>
+:root{--bg:#0e1116;--card:#171b22;--ink:#e8ecf2;--dim:#8a93a3;--line:#262c36;--acc:#5b8cff;--ok:#38b27a;--tile:#222a36}
+@media (prefers-color-scheme: light){:root{--bg:#f3f5f8;--card:#fff;--ink:#12151a;--dim:#5d6676;--line:#dde2ea;--acc:#2f5fe0;--ok:#1d8a57;--tile:#e9edf4}}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif}
+main{max-width:520px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) 16px 40px}
+h1{font-size:22px;margin:8px 0 2px}p.sub{color:var(--dim);margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0}
+.tabs{display:flex;gap:8px}.tabs button{flex:1}
+button,input{font:inherit;border-radius:12px;border:1px solid var(--line);padding:11px 14px;background:var(--card);color:var(--ink)}
+button.on{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+button:disabled,input:disabled{opacity:.5}
+.row{display:flex;gap:8px}.row>input{flex:1;text-transform:uppercase;letter-spacing:.15em}
+.grid{display:grid;gap:4px;justify-content:center;margin:8px 0}
+.t{width:100%;aspect-ratio:1;border-radius:8px;background:var(--tile);display:flex;align-items:center;justify-content:center;font-weight:700;text-transform:uppercase}
+.t.empty{background:transparent}.t.show{background:var(--ok);color:#fff}.t.start{outline:2px solid var(--acc)}.t.hit{background:var(--ok);color:#fff}
+.wheel{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:8px 0}
+.wheel .t{width:44px;font-size:20px;border-radius:50%}
+.words{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.words span{padding:2px 8px;border-radius:999px;background:var(--tile);text-transform:uppercase;font-size:13px}
+.words span.f{background:var(--ok);color:#fff}
+.stats{display:flex;justify-content:space-between;color:var(--dim);font-size:14px}
+.big{font-size:40px;font-weight:800;text-align:center;margin:4px 0}.dim{color:var(--dim)}.msg{min-height:1.4em;color:var(--dim);font-size:14px}
+</style>
+</head>
+<body><main>
+<h1>Kern · Daily</h1>
+<p class="sub" id="sub">Loading…</p>
+<div class="tabs" id="tabs"></div>
+<div class="card">
+  <div class="stats"><span id="world"></span><span id="clock">0:00</span></div>
+  <div id="board"></div>
+  <div class="row" style="margin-top:10px"><input id="word" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="type a word"><button id="go" class="on">Add</button></div>
+  <div class="msg" id="msg"></div>
+</div>
+<div class="card">
+  <div class="stats"><span>Points <b id="pts">0</b> / par <b id="par">0</b></span><span>Par words <b id="pw">0</b></span></div>
+  <div class="big" id="score">0</div>
+  <div class="stats"><span>quality <b id="q">0%</b></span><span>Same puzzle, same par, everywhere — no server.</span></div>
+  <div class="row" style="margin-top:10px"><button id="finish">Finish &amp; lock score</button></div>
+  <div class="words" id="found"></div>
+</div>
+<script type="module" src="kern.js"></script>
+</main></body>
+</html>
