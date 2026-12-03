@@ -1,0 +1,16 @@
+name = "tether-relay"
+main = "src/index.js"
+compatibility_date = "2026-04-01"
+
+# Serves the web guest client from the same free Worker.
+[assets]
+directory = "../web/public"
+
+[[durable_objects.bindings]]
+name = "LOBBY"
+class_name = "Lobby"
+
+# SQLite-backed Durable Objects are available on the Workers FREE plan.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Lobby"]

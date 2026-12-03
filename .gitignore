@@ -2,3 +2,7 @@ target/
 .build/
 pkg/
 node_modules/
+relay/node_modules/
+relay/.wrangler/
+web/pkg-node/
+web/pkg/
