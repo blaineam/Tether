@@ -52,3 +52,17 @@ Reference: `Ridgeshot/Ridgeshot/CrossPlay/` + `RidgeshotCore/Game/ShotSim.swift`
 - **Forward lobby changes while playing.** The lobby screen is gone once the match starts, so `.onChange` of `lobby.myId/peers/state` must also live on a view that stays mounted in the match (a `ViewModifier` used by both) — otherwise "opponent left"/"reconnecting" never fire.
 - **Resync.** On a guest `hello` mid-match the host re-sends `start` with the current match; a guest that sees the same `match.id` applies it as an update (no new GameView).
 - **Verified for real** (simulator ↔ the built-in browser on the live relay): iOS host + web guest, and web host + iOS guest; shots both ways re-simulated and accepted; scores equal on both sides; closing the web page shows the opponent-left banner.
+
+## 8. Pinline (archery) — what differed from Ridgeshot
+Reference: `Pinline/Multiplayer/CrossPlaySession.swift`, `Pinline/UI/CrossPlayViews.swift`, `PinlineCore` `ShotSim` (+ golden tests). Same wire, same host=slot one rules as §7.
+- **Core:** `ShotEngine` deterministic mode is bit-identical to `shooter-core` (golden tests in `PinlineCore`). Cross-play shots always carry a `script`.
+- **Resync:** host re-sends full `start`/state on guest `hello`; do NOT also resend the last shot from the host (the web peer logs "shot out of turn"). Only a guest whose state is *behind* its own recorded shots resends its last shot.
+- **UI gotcha:** don't gate `myTurn` on a replay being active (`GameView` `myTurn: isLocalTurn`), or the "opponent is shooting" pill shows during the replay of their arrow.
+- **Verified** on simulator ↔ built-in browser on the live relay: round trip both directions (12–11 matching on both sides after a mid-match rejoin); closing the web tab shows the "Opponent disconnected" card, rejoin from the same link resumes.
+
+## 9. Tilebreak (tile matching) — integration notes
+Reference: `Tilebreak/Game/CrossPlay/` (model, session, `SeededGeneration`), `Tilebreak/UI/CrossPlay/FriendsPlayView.swift`; tests `CrossPlayGoldenTests`, `CrossPlaySessionTests` (+ `TilebreakTests/Fixtures`). TetherKit is a local XcodeGen package (`project.yml`), relay URL via `TetherRelayURL` in Info.plist.
+- **Name collisions:** the seeded RNG for deterministic board generation is `SeededRNG`; a private RNG in `FloatingMotes` had the same name and broke the build — renamed to `MotesRNG`. Check for existing `SeededRNG` before copying.
+- **Session optional:** `CrossPlayModel.session` is an implicitly-unwrapped optional; closures that bind `let s = model.session` need an explicit non-optional type.
+- **Outbox:** inside the `Task` reading the AsyncStream, `self.channel` is already actor-isolated-safe; an extra `await` is a compile error (UnnecessaryEffectMarker).
+- **Verified:** unit suite (`TilebreakTests`) passes on iPhone 17 Pro simulator (golden parity + session tests). The simulator ↔ live-web relay round trip was NOT run in this pass (the Mac rebooted mid-run); do it before release.
