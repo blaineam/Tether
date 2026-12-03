@@ -16,13 +16,33 @@ let live = null, rec = null, ctl = null, shotShow = null, lastShotKey = '', fram
 let aimWant = { x: 0, y: 0 }, pointerDown = false, last = { x: 0, y: 0 }, accum = 0, prev = 0, stepN = 0, sample = { x: 0, y: 0 };
 let station = null, marks = null, ctxKey = '';
 
+const THEME = {
+  pinline: { word: 'PINLINE', tag: 'TAP · HOLD · RELEASE', icon: 'assets/pinline-icon.png', swim: 'Drawing', how: 'Tap and hold to draw, drag to settle the pin on the target (the bow sways and tires), release to loose. Your opponent\'s browser re-simulates every arrow from your input recording, so scores can\'t be forged.' },
+  ridgeshot: { word: 'RIDGESHOT', tag: 'TAP · HOLD · BREAK', icon: 'assets/ridgeshot-icon.png', swim: 'Settling', how: 'Press and hold to settle the reticle, drag to hold on the target (the rifle drifts and tires), lift to break the shot. Your opponent\'s browser re-simulates every round from your input recording, so scores can\'t be forged.' },
+};
+function applyTheme(g) {
+  const t = THEME[g] || THEME.pinline; document.body.dataset.game = g;
+  $('word').textContent = t.word; $('tagtxt').textContent = t.tag; $('icon').src = t.icon; $('howto').textContent = t.how;
+  document.title = `${g === 'pinline' ? 'Pinline' : 'Ridgeshot'} · Play`;
+}
+// Mirror a hidden <select> as accessible radio buttons.
+function seg(sel, host) {
+  host.innerHTML = [...sel.options].map((o) => { const [a, b] = o.textContent.split(' · '); const on = o.value === sel.value;
+    return `<button type="button" role="radio" aria-checked="${on}" data-v="${o.value}"><b>${a}</b>${b && host.id !== 'modeseg' ? `<small>${b}</small>` : ''}</button>`; }).join('');
+  host.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; sel.value = b.dataset.v; sel.dispatchEvent(new Event('change')); };
+}
 function fillModes() {
   const g = $('game').value; $('mode').innerHTML = MODES[g].map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+  seg($('mode'), $('modeseg'));
 }
-$('game').onchange = fillModes; fillModes();
+$('game').onchange = () => { applyTheme($('game').value); fillModes(); seg($('game'), $('gameseg')); };
+$('mode').onchange = () => seg($('mode'), $('modeseg'));
+$('format').onchange = () => seg($('format'), $('fmtseg'));
+fillModes(); seg($('game'), $('gameseg')); seg($('format'), $('fmtseg'));
+{ const pg = new URL(location.href).searchParams.get('g'); if (pg && THEME[pg]) { $('game').value = pg; $('game').onchange(); } else applyTheme('pinline'); }
 $('name').value = store.get('shooter.name') || '';
 const myName = () => { const n = ($('name').value || 'Player').trim().slice(0, 16); store.set('shooter.name', n); return n; };
-const show = (id) => { for (const s of ['home', 'lobby', 'play']) $(s).classList.toggle('hidden', s !== id); if (id === 'play') resize(); };
+const show = (id) => { document.body.classList.toggle('playing', id === 'play'); for (const s of ['home', 'lobby', 'play']) $(s).classList.toggle('hidden', s !== id); if (id === 'play') resize(); };
 const btns = ['host', 'solo', 'join'].map($); btns.forEach((b) => (b.disabled = true));
 
 function mkGame(isHost, send) {
@@ -64,49 +84,68 @@ function roster(n, host) {
   $('roster').textContent = n >= 2 ? `${opp || 'Opponent'} connected.` : 'Waiting for an opponent…';
   $('start').classList.toggle('hidden', !(host && n >= 2));
 }
-$('host').onclick = async () => { const r = await (await fetch('/api/new')).json(); connect(r.code, true); };
+$('host').onclick = async () => { try { const r = await (await fetch('/api/new')).json(); connect(r.code, true); } catch { $('offline').classList.remove('hidden'); } };
 $('join').onclick = () => { const c = $('code').value.trim().toUpperCase(); if (c) connect(c, false); };
-$('share').onclick = () => { navigator.clipboard?.writeText(`${location.origin}${location.pathname}?c=${code}`); $('share').textContent = 'Copied'; };
+$('share').onclick = () => { navigator.clipboard?.writeText(`${location.origin}${location.pathname}?c=${code}&g=${G?.game || $('game').value}`); $('share').textContent = 'Copied'; };
 $('start').onclick = () => G.hostStart({ game: $('game').value, format: $('format').value, mode: $('mode').value });
 $('solo').onclick = () => { mkGame(true, () => {}); G.hostStart({ game: $('game').value, format: $('format').value, mode: $('mode').value, solo: true }); };
 $('again').onclick = () => { const o = G.opts || { game: G.game, format: G.view.format, mode: G.view.targetMode }; G.hostStart({ ...o, solo: G.solo }); };
-$('home2').onclick = () => { try { ws?.close(); } catch {} ws = null; G = null; live = null; show('home'); };
+$('home2').onclick = () => { try { ws?.close(); } catch {} ws = null; G = null; live = null; $('final').classList.add('hidden'); applyTheme($('game').value); show('home'); };
 const q = new URL(location.href).searchParams.get('c');
 if (q) $('code').value = q.toUpperCase();
 
 // ---------- match state -> UI ----------
 function onChange(g) {
   const v = g.view; if (!v) return;
-  show('play');
+  show('play'); if (document.body.dataset.game !== g.game) applyTheme(g.game);
   $('n1').textContent = v.player1.displayName; $('n2').textContent = v.player2.displayName;
   $('s1').textContent = v.scoreOne; $('s2').textContent = v.scoreTwo;
   $('p1').classList.toggle('turn', g.inProgress && v.currentShooter === 'one');
   $('p2').classList.toggle('turn', g.inProgress && v.currentShooter === 'two');
-  $('mid').innerHTML = `${g.game === 'pinline' ? 'Pinline' : 'Ridgeshot'}<br>End ${Math.min(v.endIndex + 1, v.format ? endsOf(v.format) : 1)} · Shot ${v.arrowIndex + 1}`;
+  $('mid').innerHTML = `END ${Math.min(v.endIndex + 1, v.format ? endsOf(v.format) : 1)}/${v.format ? endsOf(v.format) : 1}<br>${g.game === 'pinline' ? 'Arrow' : 'Shot'} ${v.arrowIndex + 1}/${v.shotsPerEnd}`;
   dots(v);
   const key = v.shotsOne.length + ':' + v.shotsTwo.length + ':' + v.rangeSeed + v.id;
   if (key !== ctxKey) { ctxKey = key; newTurn(); }
   if (g.lastShot && g.lastShot !== shotShow?.shot) shotShow = { shot: g.lastShot, until: performance.now() + 2600, station: g.lastShot.station };
-  if (g.error) setStatus(`<b style="color:var(--bad)">${g.error}</b>`);
+  if (g.error) setStatus(`<b style="color:var(--bad)">${esc(g.error)}</b>`);
   const done = !g.inProgress;
   $('again').classList.toggle('hidden', !(done && g.isHost)); $('home2').classList.toggle('hidden', !done);
+  for (const id of ['stage', 'status', 'dots']) $(id).classList.toggle('hidden', done);
+  if (done) { renderFinal(v); $('mid').textContent = 'FINAL'; } else $('final').classList.add('hidden');
+}
+const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+function renderFinal(v) {
+  const pin = G.game === 'pinline', tie = v.outcome === 'tiedAwaitingShootOff';
+  const solo = G.solo;
+  const win = solo ? (pin ? 'Quiver empty' : 'Round complete') : tie ? (pin ? 'Dead heat' : 'Dead even') : esc(v.outcome === 'player1Won' ? v.player1.displayName : v.player2.displayName) + (pin ? ' takes it' : ' wins');
+  const per = v.shotsPerEnd, ends = endsOf(v.format);
+  let rows = '';
+  for (let e = 0; e < ends; e++) {
+    const sum = (a) => a.slice(e * per, e * per + per); const t = (a) => sum(a).reduce((x, y) => x + y.score, 0);
+    if (!sum(v.shotsOne).length && !sum(v.shotsTwo).length) break;
+    rows += `<tr><td>End ${e + 1}</td><td>${sum(v.shotsOne).map((x) => x.score).join(' ')}</td><td>${t(v.shotsOne)}</td>${solo ? '' : `<td>${sum(v.shotsTwo).map((x) => x.score).join(' ')}</td><td>${t(v.shotsTwo)}</td>`}</tr>`;
+  }
+  const w1 = v.outcome === 'player1Won', w2 = v.outcome === 'player2Won';
+  const big = solo ? `<div class="big"><span><b class="win">${v.scoreOne}</b> points</span></div>` : `<div class="big"><span>${esc(v.player1.displayName)} <b class="${w1 ? 'win' : ''}">${v.scoreOne}</b></span><span aria-hidden="true">–</span><span><b class="${w2 ? 'win' : ''}">${v.scoreTwo}</b> ${esc(v.player2.displayName)}</span></div>`;
+  $('final').innerHTML = `<h2>${win}</h2>${big}` + `<table><thead><tr><th scope="col">${pin ? 'Arrows' : 'Rounds'}</th><th scope="col" colspan="2">${esc(v.player1.displayName)}</th>${solo ? '' : `<th scope="col" colspan="2">${esc(v.player2.displayName)}</th>`}</tr></thead><tbody>${rows}<tr class="tot"><td>Total</td><td></td><td>${v.scoreOne}</td>${solo ? '' : `<td></td><td>${v.scoreTwo}</td>`}</tr></tbody></table>`;
+  $('final').classList.remove('hidden');
 }
 const endsOf = (f) => ({ quickfire: 3, classic: 6, tournament: 10 })[f];
 function dots(v) {
-  const per = v.shotsPerEnd * endsOf(v.format);
-  const row = (shots) => Array.from({ length: per }, (_, i) => shots[i] ? `<i class="s">${shots[i].score}</i>` : '<i class="z">·</i>').join('');
-  $('dots').innerHTML = `<div>${row(v.shotsOne)}</div><div>${row(v.shotsTwo)}</div>`.replace(/<div>/g, '<div class="dots" style="margin:0">');
+  const per = v.shotsPerEnd, e = Math.min(v.endIndex, endsOf(v.format) - 1), from = e * per;
+  const row = (shots) => Array.from({ length: per }, (_, i) => shots[from + i] ? `<i class="s">${shots[from + i].score}</i>` : '<i>·</i>').join('');
+  $('dots').innerHTML = `<div class="dots" role="img" aria-label="This end. ${esc(v.player1.displayName)} ${v.scoreOne}, ${esc(v.player2.displayName)} ${v.scoreTwo}">${row(v.shotsOne)}</div><div class="dots">${row(v.shotsTwo)}</div>`;
 }
 function setStatus(h) { $('status').innerHTML = h; }
 function newTurn() {
   live = null; rec = null; pointerDown = false;
   if (!G.inProgress) {
     const v = G.view; const win = v.outcome === 'tiedAwaitingShootOff' ? 'Tie game' : (v.outcome === 'player1Won' ? v.player1.displayName : v.player2.displayName) + ' wins';
-    setStatus(`<b>${win}</b><br><span class="dim">${v.scoreOne} – ${v.scoreTwo}</span>`); station = null; return;
+    setStatus(`<b>${esc(win)}</b>`); station = null; return;
   }
   station = G.station(); marks = G.marks();
   ctl = null; aimWant = { x: 0, y: 0 }; sample = { x: 0, y: 0 };
-  setStatus(G.myTurn ? `<b>Your shot</b><br><span class="dim">Press and hold the scope, drag the target onto the crosshair, lift to fire.</span>`
+  setStatus(G.myTurn ? (G.game === 'pinline' ? `<b>Your arrow</b><br><span class="dim">Hold to draw, drag the target onto your pin, release to loose.</span>` : `<b>Your shot</b><br><span class="dim">Hold to settle, drag the target onto the crosshair, lift to break.</span>`)
                      : `<b>${G.turnSlot === 'one' ? G.view.player1.displayName : G.view.player2.displayName} is shooting…</b>`);
 }
 
@@ -181,60 +220,117 @@ function drawScene(L, tx, ty, ppm, st) {
   if (st.weather !== 'clear') { g2.fillStyle = st.weather === 'snow' ? 'rgba(255,255,255,.8)' : 'rgba(180,200,255,.5)'; for (let i = 0; i < 70; i++) { const px = (i * 97 + frameN * (st.weather === 'snow' ? 1 : 3)) % (L.R * 2), py = (i * 53 + frameN * (st.weather === 'snow' ? 2 : 12)) % (L.R * 2); g2.fillRect(L.cx - L.R + px, L.cy - L.R + py, st.weather === 'snow' ? 3 : 1.5, st.weather === 'snow' ? 3 : 9); } }
   drawTarget(tx, ty, ppm, st.target);
 }
-function drawReticle(L) {
-  g2.strokeStyle = 'rgba(0,0,0,.85)'; g2.lineWidth = 2;
-  g2.beginPath(); g2.moveTo(L.cx - L.R, L.cy); g2.lineTo(L.cx - 14, L.cy); g2.moveTo(L.cx + 14, L.cy); g2.lineTo(L.cx + L.R, L.cy);
-  g2.moveTo(L.cx, L.cy - L.R); g2.lineTo(L.cx, L.cy - 14); g2.moveTo(L.cx, L.cy + 14); g2.lineTo(L.cx, L.cy + L.R); g2.stroke();
-  ring(L.cx, L.cy, 2.5, '#ff2d55', null);
-  // wind-hold ticks (1 mil / 10 cm) along the horizontal wire
-  const step = (G.game === 'ridgeshot' ? station.distanceMeters / 1000 : 0.1) * L.ppm;
-  g2.fillStyle = 'rgba(0,0,0,.85)'; for (let i = 1; i * step < L.R; i++) for (const s of [-1, 1]) g2.fillRect(L.cx + s * i * step - 1, L.cy - (i % 5 ? 4 : 8), 2, i % 5 ? 8 : 16);
-  // pins / holdover hashes: the mark for the station's distance lands the shot on whatever it covers
-  const here = station.distanceMeters / 0.9144; let best = null;
+const PIN = ['#5dff6a', '#3de0e6', '#ff7a45', '#ff4a4a', '#4d8bff']; // 20 green, 30 cyan, 40 coral, 50 red, 60 blue (the app's pin colours, minus its yellow)
+const CREAM = '#f0ebdd', RED = '#ff3b4e';
+const isPin = () => G?.game === 'pinline';
+function nearestMark(st) {
+  const here = st.distanceMeters / 0.9144; let best = null;
   for (const m of marks.marks) if (!best || Math.abs(m.yards - here) < Math.abs(best.yards - here)) best = m;
-  g2.font = `${Math.round(L.R / 16)}px system-ui`; g2.textBaseline = 'middle';
-  for (const m of marks.marks) { const y = L.cy - m.dy * L.ppm, hot = m === best; if (Math.abs(y - L.cy) > L.R - 8) continue;
-    g2.fillStyle = hot ? '#ff2d55' : 'rgba(0,0,0,.8)'; g2.fillRect(L.cx - (hot ? 22 : 14), y - 1.5, hot ? 44 : 28, 3); g2.fillText(m.yards, L.cx + 28, y); }
+  return best;
 }
-function drawHud(L, v, st) {
-  const lat = st.wind.speedMetersPerSecond * Math.sin(st.wind.headingRadians);
-  g2.fillStyle = 'rgba(0,0,0,.55)'; g2.fillRect(L.cx - L.R + 8, L.cy - L.R + 8, 150, 46);
-  g2.fillStyle = '#fff'; g2.font = `${Math.round(L.R / 14)}px system-ui`; g2.textBaseline = 'top';
-  g2.fillText(`${Math.round(st.distanceMeters / 0.9144)} yd`, L.cx - L.R + 16, L.cy - L.R + 12);
-  g2.fillText(`wind ${lat >= 0 ? '→' : '←'} ${Math.abs(lat).toFixed(1)} m/s`, L.cx - L.R + 16, L.cy - L.R + 12 + L.R / 12);
-  if (v) { // hold ring: ramp, then fatigue meter; red once overheld
-    const over = marks.holdToOver, f = v.stage === 'raising' ? v.power : Math.min(1, v.hold / over);
-    g2.lineWidth = 6; g2.strokeStyle = v.stage === 'overheld' ? '#ff4d6d' : f > 0.7 ? '#ff9f43' : '#33c27a';
-    g2.beginPath(); g2.arc(L.cx, L.cy, L.R - 3, -1.5708, -1.5708 + 6.2832 * f); g2.stroke();
+function lblStroke(txt, x, y, fill = '#fff') { g2.lineWidth = 3; g2.strokeStyle = 'rgba(0,0,0,.75)'; g2.strokeText(txt, x, y); g2.fillStyle = fill; g2.fillText(txt, x, y); }
+function drawReticle(L, st) {
+  const best = nearestMark(st);
+  if (isPin()) { // five-pin compound sight inside a peep: coloured fluorescent pins, active pin ringed
+    g2.save(); const vg = g2.createRadialGradient(L.cx, L.cy, L.R * 0.62, L.cx, L.cy, L.R * 1.42); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.6)');
+    g2.fillStyle = vg; g2.fillRect(L.cx - L.R, L.cy - L.R, L.R * 2, L.R * 2); g2.restore();
+    g2.strokeStyle = 'rgba(20,28,40,.8)'; g2.lineWidth = 2; g2.beginPath(); g2.moveTo(L.cx, L.cy - L.R); g2.lineTo(L.cx, L.cy + L.R); g2.stroke();
+    g2.font = `700 ${Math.round(L.R / 15)}px system-ui`; g2.textBaseline = 'middle';
+    const sorted = [...marks.marks].sort((a, b) => a.yards - b.yards);
+    for (const m of marks.marks) { const y = L.cy - m.dy * L.ppm; if (Math.abs(y - L.cy) > L.R - 10) continue;
+      const c = PIN[Math.min(sorted.indexOf(m), PIN.length - 1)], hot = m === best, r = L.R / (hot ? 38 : 52);
+      if (hot) { g2.shadowColor = c; g2.shadowBlur = 16; }
+      ring(L.cx, y, r, c, 'rgba(0,0,0,.6)'); g2.shadowBlur = 0;
+      if (hot) ring(L.cx, y, r * 2, null, c);
+      g2.textAlign = 'left'; lblStroke(String(m.yards), L.cx + r * 2.6, y, hot ? '#fff' : 'rgba(255,255,255,.8)'); }
+    // tick scale along the horizontal axis (10 cm) in peep green
+    const step = 0.1 * L.ppm; g2.fillStyle = 'rgba(139,230,107,.75)';
+    for (let i = 1; i * step < L.R * 0.8; i++) for (const s of [-1, 1]) g2.fillRect(L.cx + s * i * step - 1, L.cy - (i % 5 ? 3 : 6), 2, i % 5 ? 6 : 12);
+  } else { // second-focal-plane glass: heavy posts, mil-dots, illuminated centre, hashes labelled in yards
+    const t = Math.max(4, L.R / 28), n = 1.5, inner = L.R * 0.34; g2.fillStyle = 'rgba(0,0,0,.9)';
+    g2.fillRect(L.cx - L.R, L.cy - t / 2, L.R - inner, t); g2.fillRect(L.cx + inner, L.cy - t / 2, L.R - inner, t);
+    g2.fillRect(L.cx - t / 2, L.cy - L.R, t, L.R - inner); g2.fillRect(L.cx - t / 2, L.cy + inner, t, L.R - inner);
+    g2.fillRect(L.cx - inner, L.cy - n / 2, inner * 2, n); g2.fillRect(L.cx - n / 2, L.cy - inner, n, inner * 2);
+    const step = (st.distanceMeters / 1000) * L.ppm; // 1 mil
+    for (let i = 1; i * step < inner - 4; i++) for (const s of [-1, 1]) { ring(L.cx + s * i * step, L.cy, 2.4, '#000'); ring(L.cx, L.cy + s * i * step, 2.4, '#000'); }
+    g2.font = `700 ${Math.round(L.R / 17)}px system-ui`; g2.textBaseline = 'middle'; g2.textAlign = 'left';
+    let lastY = -1e9; const fh = L.R / 9;
+    for (const m of [...marks.marks].sort((p, q) => q.dy - p.dy)) { const y = L.cy - m.dy * L.ppm, hot = m === best; if (Math.abs(y - L.cy) > L.R - 8) continue;
+      g2.fillStyle = hot ? RED : '#000'; g2.fillRect(L.cx - (hot ? 20 : 12), y - 1.2, hot ? 40 : 24, 2.4);
+      if (hot || y - lastY > fh) { lblStroke(String(m.yards), L.cx + 26, y, hot ? '#fff' : CREAM); lastY = y; } }
+    g2.shadowColor = RED; g2.shadowBlur = 10; ring(L.cx, L.cy, 2.8, RED); g2.shadowBlur = 0;
   }
+}
+const tName = (k) => k === 'olympic' ? 'Olympic 10-ring' : k === 'steelPlate' ? 'Steel plate' : /^bottle/.test(k) ? 'Bottle' : String(k || 'Target').replace(/^foam/, '').replace(/([A-Z])/g, ' $1').trim() + ' (3D)';
+function plate(x, y, w, h) { g2.fillStyle = isPin() ? 'rgba(10,16,40,.62)' : 'rgba(0,0,0,.62)'; g2.beginPath(); g2.roundRect(x, y, w, h, 12); g2.fill(); g2.strokeStyle = 'rgba(255,255,255,.2)'; g2.lineWidth = 1; g2.stroke(); }
+function drawHud(L, v, st) {
+  const fs = Math.round(L.R / 11), lat = st.wind.speedMetersPerSecond * Math.sin(st.wind.headingRadians), mph = Math.abs(lat) * 2.23694;
+  const pad = L.R * 0.06, bw = L.R * 0.62, bh = L.R * 0.3, by = L.cy + L.R - bh - pad * (isPin() ? 2.4 : 3.6);
+  const bx1 = L.cx - L.R + pad * (isPin() ? 1 : 5), bx2 = L.cx + L.R - bw - pad * (isPin() ? 1 : 5);
+  // range plate
+  plate(bx1, by, bw, bh); g2.textBaseline = 'alphabetic'; g2.textAlign = 'left';
+  g2.fillStyle = '#fff'; g2.font = `800 ${fs * 1.5}px system-ui`; g2.fillText(`${Math.round(st.distanceMeters / 0.9144)} yd`, bx1 + 12, by + bh * 0.58);
+  g2.fillStyle = '#d3d9ea'; g2.font = `600 ${Math.round(fs * 0.62)}px system-ui`;
+  g2.fillText(tName(st.target), bx1 + 12, by + bh * 0.86);
+  // wind plate: flag (Pinline) or arrow readout (Ridgeshot)
+  plate(bx2, by, bw, bh); const wc = bx2 + bw * 0.28, wy = by + bh * 0.5, dir = lat >= 0 ? 1 : -1, ln = Math.min(bw * 0.26, 6 + mph * 2.2);
+  g2.strokeStyle = '#e9edf8'; g2.fillStyle = isPin() ? '#ff8a6b' : '#e5a58c'; g2.lineWidth = 2;
+  if (isPin()) { g2.beginPath(); g2.moveTo(wc, wy + bh * 0.32); g2.lineTo(wc, wy - bh * 0.32); g2.stroke();
+    if (mph < 0.5) { g2.beginPath(); g2.moveTo(wc, wy - bh * 0.32); g2.lineTo(wc, wy - bh * 0.05); g2.lineTo(wc + 3, wy - bh * 0.05); g2.fill(); } // limp
+    else { g2.beginPath(); g2.moveTo(wc, wy - bh * 0.32); g2.lineTo(wc + dir * ln, wy - bh * 0.2 + Math.sin(frameN / 6) * 2); g2.lineTo(wc, wy - bh * 0.06); g2.closePath(); g2.fill(); } }
+  else { g2.strokeStyle = CREAM; g2.beginPath(); if (mph < 0.5) { g2.arc(wc, wy, 5, 0, 6.2832); } else { g2.moveTo(wc - dir * ln, wy); g2.lineTo(wc + dir * ln, wy); g2.moveTo(wc + dir * (ln - 7), wy - 6); g2.lineTo(wc + dir * ln, wy); g2.lineTo(wc + dir * (ln - 7), wy + 6); } g2.stroke(); }
+  g2.fillStyle = '#fff'; g2.font = `800 ${fs * 1.3}px system-ui`; g2.fillText(mph < 0.5 ? '0.0' : mph.toFixed(1), bx2 + bw * 0.5, by + bh * 0.52);
+  g2.fillStyle = '#d3d9ea'; g2.font = `700 ${Math.round(fs * 0.55)}px system-ui`; g2.fillText(mph < 0.5 ? 'CALM' : (lat > 0 ? 'WIND → MPH' : 'WIND ← MPH'), bx2 + bw * 0.5, by + bh * 0.84);
+  if (v) { // hold meter: raise → hold → overheld (green → coral → red), like the app's bar
+    const over = marks.holdToOver, f = v.stage === 'raising' ? v.power : Math.min(1, v.hold / over);
+    const mw = L.R * 1.0, mh = Math.max(16, L.R / 10), mx = L.cx - mw / 2, my = by - mh - pad;
+    g2.fillStyle = 'rgba(0,0,0,.65)'; g2.beginPath(); g2.roundRect(mx, my, mw, mh, mh / 2); g2.fill();
+    const col = v.stage === 'overheld' ? '#ff4d6d' : f > 0.7 ? '#ff7a45' : '#3fd07c';
+    g2.fillStyle = col; g2.beginPath(); g2.roundRect(mx + 2, my + 2, Math.max(mh - 4, (mw - 4) * f), mh - 4, (mh - 4) / 2); g2.fill();
+    g2.fillStyle = '#fff'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.font = `800 ${Math.round(mh * 0.62)}px system-ui`;
+    g2.strokeStyle = 'rgba(0,0,0,.6)'; g2.lineWidth = 3; const lab = v.stage === 'raising' ? (isPin() ? 'Drawing…' : 'Settling…') : v.stage === 'overheld' ? 'Tired — fire!' : `Holding · ${v.hold.toFixed(1)}s`;
+    g2.strokeText(lab, L.cx, my + mh / 2 + 1); g2.fillText(lab, L.cx, my + mh / 2 + 1); g2.textAlign = 'left';
+  }
+}
+const TONE = {
+  pinline: (s) => s >= 10 ? 'Dead centre. Pin on.' : s >= 8 ? 'Clean release.' : s >= 5 ? 'Drifted on the loose.' : s > 0 ? 'Caught the edge.' : 'Missed. The wind took it.',
+  ridgeshot: (s) => s >= 10 ? 'Center hold. Impact confirmed.' : s >= 8 ? 'Solid hit.' : s >= 5 ? 'Hit. Mind the drift.' : s > 0 ? 'Edge hit. Re-read the wind.' : 'Miss. Check holdover and wind.',
+};
+let cardKey = null;
+function syncCard(showing) {
+  const c = $('shotcard'); if (!showing) { c.classList.add('hidden'); cardKey = null; return; }
+  if (cardKey === showing) return; cardKey = showing;
+  $('shotscore').textContent = showing.score ? String(showing.score) : 'MISS'; $('shotline').textContent = TONE[G.game](showing.score);
+  c.classList.toggle('miss', !showing.score); c.classList.remove('hidden');
 }
 function frame(now) {
   requestAnimationFrame(frame); frameN++;
-  g2.setTransform(1, 0, 0, 1, 0, 0); g2.fillStyle = '#05070a'; g2.fillRect(0, 0, cv.width, cv.height);
+  g2.setTransform(1, 0, 0, 1, 0, 0); g2.clearRect(0, 0, cv.width, cv.height); g2.fillStyle = '#05070a'; g2.fillRect(0, 0, cv.width, cv.height);
   const showing = shotShow && now < shotShow.until ? shotShow.shot : null;
+  syncCard(showing);
   const st = showing ? shotShow.station : station;
   if (!G?.view || !st || !marks) return;
   if (!cv.width || cv.width < 20) { resize(); return; }
   const L = geometry(st);
   if (live) { accum += Math.min(0.1, (now - prev) / 1000); prev = now; let k = 0; while (live && accum >= DT && k++ < 6) { accum -= DT; stepLive(); } }
-  g2.save(); g2.beginPath(); g2.arc(L.cx, L.cy, L.R, 0, 6.2832); g2.clip();
+  const round = G.game === 'ridgeshot';
+  g2.save(); g2.beginPath(); if (round) g2.arc(L.cx, L.cy, L.R, 0, 6.2832); else g2.rect(L.cx - L.R, L.cy - L.R, L.R * 2, L.R * 2); g2.clip();
   let tx = L.cx, ty = L.cy, v = null;
   if (live) { v = JSON.parse(live.view_json()); tx = L.cx - (v.aimX + v.sightX) * L.ppm; ty = L.cy + (v.aimY + v.sightY) * L.ppm; }
   drawScene(L, showing ? L.cx : tx, showing ? L.cy : ty, L.ppm, st);
-  if (showing) { // impact: target centred, hole where the shot landed, miss vector from the aim point
-    const hx = L.cx + showing.hitPoint.xMeters * L.ppm, hy = L.cy - showing.hitPoint.yMeters * L.ppm;
-    ring(hx, hy, Math.max(4, L.ppm * 0.02), '#111', '#fff');
-    g2.fillStyle = '#fff'; g2.font = `bold ${Math.round(L.R / 6)}px system-ui`; g2.textAlign = 'center'; g2.textBaseline = 'middle';
-    g2.strokeStyle = '#000'; g2.lineWidth = 5; g2.strokeText(showing.score ? String(showing.score) : 'MISS', L.cx, L.cy - L.R * 0.62); g2.fillText(showing.score ? String(showing.score) : 'MISS', L.cx, L.cy - L.R * 0.62); g2.textAlign = 'left';
-  } else drawReticle(L);
+  if (showing) { const hx = L.cx + showing.hitPoint.xMeters * L.ppm, hy = L.cy - showing.hitPoint.yMeters * L.ppm; ring(hx, hy, Math.max(4, L.ppm * 0.02), '#111', '#fff'); }
+  else drawReticle(L, st);
   g2.restore();
-  ring(L.cx, L.cy, L.R, null, 'rgba(255,255,255,.35)'); g2.lineWidth = 4; g2.strokeStyle = '#000'; g2.beginPath(); g2.arc(L.cx, L.cy, L.R + 1, 0, 6.2832); g2.stroke();
+  if (round) { g2.lineWidth = 5; g2.strokeStyle = '#000'; g2.beginPath(); g2.arc(L.cx, L.cy, L.R + 1, 0, 6.2832); g2.stroke(); g2.lineWidth = 1; ring(L.cx, L.cy, L.R - 3, null, 'rgba(255,255,255,.3)'); }
   drawHud(L, v, st);
-  if (!live && !showing && G.myTurn && station) { g2.fillStyle = 'rgba(0,0,0,.5)'; g2.font = `${Math.round(L.R / 10)}px system-ui`; g2.textAlign = 'center'; g2.fillStyle = '#fff'; g2.fillText('Press & hold to aim', L.cx, L.cy + L.R * 0.8); g2.textAlign = 'left'; }
+  if (!live && !showing && G.myTurn && station) { g2.font = `700 ${Math.round(L.R / 14)}px system-ui`; g2.textAlign = 'center'; g2.textBaseline = 'middle';
+    const msg = round ? 'Press & hold to settle' : 'Tap & hold to draw', w2 = g2.measureText(msg).width + 28, y = L.cy - L.R + L.R * 0.14;
+    g2.fillStyle = 'rgba(0,0,0,.55)'; g2.beginPath(); g2.roundRect(L.cx - w2 / 2, y - L.R * 0.06, w2, L.R * 0.12, 99); g2.fill(); g2.fillStyle = '#fff'; g2.fillText(msg, L.cx, y); g2.textAlign = 'left'; }
 }
 
+
 (async () => {
-  await init();
+  try { await init(); } catch { $('offline').classList.remove('hidden'); return; }
   btns.forEach((b) => (b.disabled = false));
   DT = w.dt(); resize(); requestAnimationFrame(frame);
   if (q) { $('home').querySelector('#join').scrollIntoView?.(); }
