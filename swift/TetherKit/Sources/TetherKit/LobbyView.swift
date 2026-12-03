@@ -33,7 +33,7 @@ public struct LobbyView: View {
                     case .guest: guestPanel
                     }
                     if let err = lobby.lastError {
-                        Label(err, systemImage: "exclamationmark.triangle.fill")
+                        Label(LocalizedStringKey(err), systemImage: "exclamationmark.triangle.fill")
                             .font(.footnote).foregroundStyle(.red.opacity(0.9))
                     }
                 }
@@ -83,7 +83,7 @@ public struct LobbyView: View {
             }
             roster
             Button { onStart() } label: {
-                Text(lobby.peers.count >= minimumPlayers ? "Start" : "Waiting for players…")
+                Text(lobby.peers.count >= minimumPlayers ? LocalizedStringKey("Start") : LocalizedStringKey("Waiting for players…"))
                     .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
             }
             .buttonStyle(.borderedProminent).tint(Self.accent)
@@ -96,7 +96,7 @@ public struct LobbyView: View {
         VStack(spacing: 18) {
             if lobby.isConnected {
                 roster
-                Text(lobby.isHost ? "You're the host now" : "Waiting for the host to start…")
+                Text(lobby.isHost ? LocalizedStringKey("You're the host now") : LocalizedStringKey("Waiting for the host to start…"))
                     .font(.callout).foregroundStyle(.secondary)
                 if lobby.isHost {
                     Button("Start", action: onStart).buttonStyle(.borderedProminent).tint(Self.accent)
@@ -142,7 +142,7 @@ public struct LobbyView: View {
             ForEach(lobby.peers) { p in
                 HStack {
                     Circle().fill(p.id == lobby.hostId ? Self.accent : Self.accent2.opacity(0.7)).frame(width: 10, height: 10)
-                    Text(p.name + (p.id == lobby.myId ? " (you)" : ""))
+                    if p.id == lobby.myId { Text("\(p.name) (you)") } else { Text(verbatim: p.name) }
                     Spacer()
                     if p.id == lobby.hostId { Text("Host").font(.caption).foregroundStyle(.secondary) }
                 }
@@ -161,7 +161,7 @@ public struct LobbyView: View {
             .font(.callout).foregroundStyle(.secondary)
     }
 
-    private func bigButton(_ title: String, _ icon: String, filled: Bool, action: @escaping () -> Void) -> some View {
+    private func bigButton(_ title: LocalizedStringKey, _ icon: String, filled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: icon).font(.headline)
                 .frame(maxWidth: .infinity).padding(.vertical, 14)
