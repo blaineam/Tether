@@ -65,7 +65,10 @@ Reference: `Tilebreak/Game/CrossPlay/` (model, session, `SeededGeneration`), `Ti
 - **Name collisions:** the seeded RNG for deterministic board generation is `SeededRNG`; a private RNG in `FloatingMotes` had the same name and broke the build — renamed to `MotesRNG`. Check for existing `SeededRNG` before copying.
 - **Session optional:** `CrossPlayModel.session` is an implicitly-unwrapped optional; closures that bind `let s = model.session` need an explicit non-optional type.
 - **Outbox:** inside the `Task` reading the AsyncStream, `self.channel` is already actor-isolated-safe; an extra `await` is a compile error (UnnecessaryEffectMarker).
-- **Verified:** unit suite (`TilebreakTests`) passes on iPhone 17 Pro simulator (golden parity + session tests). The simulator ↔ live-web relay round trip was NOT run in this pass (the Mac rebooted mid-run); do it before release.
+- **Invite path:** `Lobby(..., invitePath: "/tilebreak/")` — without it the invite link opens the Tri-Add page (caught in the live check).
+- **Board vs HUD:** the SpriteView runs full-bleed under the HUD/scoreboard/controls; set `scene.reserves` (top = safe-top + ~190, bottom = safe-bottom + ~100) from a GeometryReader or the board draws under the HUD.
+- **Verified** (simulator iPhone 17 Pro <-> built-in browser on the live relay, `/tilebreak/?c=CODE`): iOS host + web guest, co-op (pairs matched from each side; left/score/combo/pairs equal on both) and race (each side's progress shows on the other's scoreboard). Unit suite (`TilebreakTests`) passes.
+- **Browser-pane quirk:** when the pane is hidden its real clicks don't register and the viewport is 1024x768 (screenshots are 800x600); drive the page with JS (`joinBtn.click()`, dispatch mouse events on `#game canvas` at 1.28x screenshot coords).
 
 ## 10. Kern (word puzzles, race) — integration notes
 Reference: `Kern/Kern/Friends/` (`RaceMessage`, `RaceSupport`, `RaceModel`, `FriendsView`, `RaceViews`), tests `KernTests/FriendsTests.swift`; web: `web/public/kern/` (`net.js` session + `kern.js` page), `relay/e2e-kern.mjs` (`node e2e-kern.mjs localhost:8799`). TetherKit is a local XcodeGen package; relay URL via `KernTetherRelayURL` (debug builds also `-KernRelayURL http://localhost:8799`).
