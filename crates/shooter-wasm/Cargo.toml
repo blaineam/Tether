@@ -1,0 +1,15 @@
+[package]
+name = "shooter-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+shooter-core = { path = "../shooter-core" }
+tether-core = { path = "../tether-core" }
+wasm-bindgen = "0.2"
+serde = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }

@@ -43,3 +43,15 @@ Web WASM: `wasm-pack build crates/wiseflyer-wasm --target web --release --out-di
 - `crates/kern-core` — Kern engine ported from `KernCore` (DAWG reader, seeded Wheel/Search/Chain boards, daily seeds via SHA-256, par + scoring, PlayClock). Data is passed in as bytes; see `crates/kern-core/NOTICE.md` for word-list licensing.
 - `crates/kern-wasm` — browser/Node binding. `web/public/kern/` is the offline daily-puzzle page.
 - `tools/golden-kern` — golden vectors from the real KernCore (405 dates × 3 modes, dictionary probes, solver, scoring, clock). Gates: `cargo test -p kern-core`, `node web/kern-wasm-parity.mjs`.
+
+## Pinline & Ridgeshot (shared shooting engine)
+- `crates/shooter-core` — one engine for both games: deterministic station generator, ballistics, scoring, `MatchEngine`, Swift-compatible `Match`/`Shot` JSON, a pure fixed-step `ShotSim` (`GameCore`: step / snapshot / restore / hash) and a portable zlib payload codec. See `crates/shooter-core/DESIGN.md` (transcendental-math decisions, netplay, codec).
+- `crates/shooter-wasm` — browser/Node binding (`game` = `pinline` | `ridgeshot`).
+- `tools/golden-shooter-swift` — vectors from the real PinlineCore/RidgeshotCore (+ a reference sim cross-checked against Pinline's real `ShotEngine`).
+- `web/public/shooter/` — 2D scope view, touch-drag aim + hold/release, turn-based 2-player over the relay; every shot is re-simulated by the opponent.
+```
+cargo test -p shooter-core
+wasm-pack build crates/shooter-wasm --target web --release --out-dir ../../web/public/shooter/wasm   # then delete the generated .gitignore/package.json
+node web/shooter-wasm-parity.mjs            # WASM vs Swift golden vectors
+cd relay && npx wrangler dev --port 8799 &  node shooter-e2e.mjs localhost:8799    # 4 full matches through the relay
+```
