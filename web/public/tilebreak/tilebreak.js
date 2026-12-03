@@ -1,3 +1,4 @@
+import { mountRename } from "/name-edit.js";
 import init, * as wasm from "./pkg/tilebreak_wasm.js";
 import { Session } from "./net.js";
 
@@ -19,6 +20,12 @@ const session = new Session({
 
 // ---------- menu ----------
 $("name").value = localStorage.getItem("tb-name") || "";
+function renameSelf(n) {
+  $("name").value = n; try { localStorage.setItem("tb-name", n); } catch {}
+  ws.send(JSON.stringify({ t: "name", name: n }));
+  const p = peers.get(me.id); if (p) p.name = n;
+  renderRoster(); render();
+}
 const name = () => ($("name").value || "Guest").slice(0, 16);
 function fillLayouts() {
   const list = LAYOUTS.filter((l) => l.mode === mode);
@@ -78,7 +85,7 @@ function onRelay(m) {
     m.peers.forEach((p) => peers.set(p.id, p));
     ws.send(JSON.stringify({ t: "name", name: name() }));
     peers.get(me.id).name = name();
-    $("lcode").textContent = code; show("lobby"); renderRoster();
+    $("lcode").textContent = code; show("lobby"); renderRoster(); mountRename($("roster"), renameSelf, name());
   } else if (m.t === "join") { peers.set(m.peer.id, m.peer); renderRoster(); session.onPeerJoin(m.peer.id); }
   else if (m.t === "rename") { const p = peers.get(m.id); if (p) p.name = m.name; renderRoster(); render(); }
   else if (m.t === "leave") {

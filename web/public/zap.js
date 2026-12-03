@@ -1,6 +1,7 @@
 import init, * as w from "./pkg-zap/zap_wasm.js";
 import { ZapGame } from "./zap-engine.js";
 
+import { mountRename } from "/name-edit.js";
 const $ = (id) => document.getElementById(id);
 const show = (id) => ["home", "lobby", "game"].forEach((s) => $(s).classList.toggle("hidden", s !== id));
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -16,6 +17,12 @@ const nav = (navigator.language || "en");
 lang = Object.keys(LANGS).find((l) => nav.toLowerCase().startsWith(l.toLowerCase().split("-")[0]) && (l !== "zh-Hans" || nav.startsWith("zh"))) || "en";
 $("lang").innerHTML = Object.entries(LANGS).map(([k, v]) => `<option value="${k}"${k === lang ? " selected" : ""}>${v}</option>`).join("");
 $("lang").onchange = () => { lang = $("lang").value; };
+function renameSelf(n) {
+  $("name").value = n; try { localStorage.setItem("name", n); } catch {}
+  ws.send(JSON.stringify({ t: "name", name: n }));
+  const p = peers.get(me.id); if (p) p.name = n;
+  renderRoster(); render();
+}
 const name = () => ($("name").value || "Guest").slice(0, 16);
 
 async function loadPack(cat, l) {
@@ -53,7 +60,7 @@ function onMsg(m) {
   if (m.t === "welcome") {
     me.id = m.id; hostId = m.host; m.peers.forEach((p) => peers.set(p.id, p));
     ws.send(JSON.stringify({ t: "name", name: name() })); peers.get(me.id).name = name();
-    $("lcode").textContent = code; show("lobby"); renderRoster();
+    $("lcode").textContent = code; show("lobby"); renderRoster(); mountRename($("roster"), renameSelf, name());
     send(w.msg_hello(name(), $("cat").value || "general", me.id === hostId));
   } else if (m.t === "join") { peers.set(m.peer.id, m.peer); renderRoster(); }
   else if (m.t === "rename") { const p = peers.get(m.id); if (p) p.name = m.name; renderRoster(); render(); }

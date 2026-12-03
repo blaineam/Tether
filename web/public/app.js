@@ -1,5 +1,6 @@
 import init, { round_json, submit_json } from "./pkg/triadd_wasm.js";
 
+import { mountRename } from "/name-edit.js";
 const $ = (id) => document.getElementById(id);
 const css = (c) => `rgb(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)})`;
 const show = (id) => ["home", "lobby", "game"].forEach((s) => $(s).classList.toggle("hidden", s !== id));
@@ -10,6 +11,12 @@ $("name").value = localStorage.getItem("name") || "";
 const qcode = new URL(location.href).searchParams.get("c");
 if (qcode) $("code").value = qcode.toUpperCase();
 
+function renameSelf(n) {
+  $("name").value = n; try { localStorage.setItem("name", n); } catch {}
+  ws.send(JSON.stringify({ t: "name", name: n }));
+  const p = peers.get(me.id); if (p) p.name = n;
+  renderRoster(); renderScores();
+}
 function name() { return ($("name").value || "Guest").slice(0, 16); }
 
 function connect(c) {
@@ -38,7 +45,7 @@ function onMsg(m) {
     m.peers.forEach((p) => peers.set(p.id, p));
     ws.send(JSON.stringify({ t: "name", name: name() }));
     peers.get(me.id).name = name();
-    $("lcode").textContent = code; show("lobby"); renderRoster();
+    $("lcode").textContent = code; show("lobby"); renderRoster(); mountRename($("roster"), renameSelf, name());
   } else if (m.t === "join") { peers.set(m.peer.id, m.peer); renderRoster(); }
   else if (m.t === "rename") { const p = peers.get(m.id); if (p) p.name = m.name; renderRoster(); renderScores(); }
   else if (m.t === "leave") { peers.delete(m.id); if (m.host !== null) hostId = m.host; renderRoster(); renderScores(); }

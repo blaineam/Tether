@@ -1,3 +1,4 @@
+import { mountRename } from '/name-edit.js';
 import init, { KernEngine, score, points_for_length } from './wasm/kern_wasm.js';
 import { Session, MODES } from './net.js';
 
@@ -62,6 +63,12 @@ async function start() {
 }
 
 // ---------------- relay ----------------
+function renameSelf(n) {
+  $('name').value = n;
+  ws.send(JSON.stringify({ t: 'name', name: n }));
+  const p = peers.get(meId); if (p) p.name = n;
+  renderLobbyOrGame();
+}
 const name = () => ($('name').value.trim() || 'Guest').slice(0, 16);
 async function hostLobby() {
   $('homeErr').textContent = '';
@@ -116,6 +123,7 @@ async function copyInvite() {
 }
 function renderLobby() {
   $('lcode').textContent = code;
+  mountRename($('roster'), renameSelf, name());
   const isHost = meId === hostId;
   $('roster').innerHTML = [...peers.values()].sort((a, b) => a.id - b.id).map((p) =>
     `<li><span>${esc(p.name)}${p.id === meId ? ' (you)' : ''}</span><span class="dim">${p.id === hostId ? 'Host' : ''}</span></li>`).join('');

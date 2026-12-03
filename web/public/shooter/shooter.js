@@ -1,3 +1,4 @@
+import { mountRename } from '/name-edit.js';
 // Pinline & Ridgeshot web client: a clean 2D scope view over the deterministic core (WASM).
 // The sim is the star: sway, wind, drop and holdover marks all come from shooter-core.
 import init, * as w from './wasm/shooter_wasm.js';
@@ -37,15 +38,30 @@ async function connect(c, isHost) {
   mkGame(isHost, (o) => ws.readyState === 1 && ws.send(JSON.stringify({ t: 'msg', data: o })));
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
-    if (m.t === 'welcome') { G.isHost = m.id === m.host; G.mySlot = G.isHost ? 'one' : 'two'; roster(m.peers?.length ?? 1, G.isHost); if (!G.isHost) G.sayHello(); }
-    else if (m.t === 'join') roster(2, G.isHost);
+    if (m.t === 'welcome') {
+      G.isHost = m.id === m.host; G.mySlot = G.isHost ? 'one' : 'two'; names = new Map(m.peers.map((p) => [p.id, p.name])); meId = m.id;
+      ws.send(JSON.stringify({ t: 'name', name: myName() }));
+      roster(m.peers?.length ?? 1, G.isHost); if (!G.isHost) G.sayHello();
+      mountRename($('roster'), renameSelf, myName());
+    }
+    else if (m.t === 'join') { names.set(m.peer.id, m.peer.name); roster(2, G.isHost); }
+    else if (m.t === 'rename') { names.set(m.id, m.name); roster(names.size, G.isHost); }
     else if (m.t === 'leave') { G.isHost = m.host === undefined ? G.isHost : G.isHost; $('roster').textContent = 'Opponent left.'; }
     else if (m.t === 'msg') G.receive(m.data);
   };
   ws.onclose = () => { if (!$('lobby').classList.contains('hidden')) $('roster').textContent = 'Disconnected.'; };
 }
+let names = new Map(), meId = -1;
+function renameSelf(n) {
+  $('name').value = n; store.set('shooter.name', n); G.name = n;
+  ws.send(JSON.stringify({ t: 'name', name: n }));
+  names.set(meId, n);
+  if (!G.isHost) G.sayHello();
+  roster(names.size, G.isHost);
+}
 function roster(n, host) {
-  $('roster').textContent = n >= 2 ? 'Opponent connected.' : 'Waiting for an opponent…';
+  const opp = [...names.entries()].filter(([id]) => id !== meId).map(([, nm]) => nm)[0];
+  $('roster').textContent = n >= 2 ? `${opp || 'Opponent'} connected.` : 'Waiting for an opponent…';
   $('start').classList.toggle('hidden', !(host && n >= 2));
 }
 $('host').onclick = async () => { const r = await (await fetch('/api/new')).json(); connect(r.code, true); };

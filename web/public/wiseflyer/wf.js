@@ -1,3 +1,4 @@
+import { mountRename } from "/name-edit.js";
 import init, { Game, constants_json, ghost_y_at } from "./pkg/wiseflyer_wasm.js";
 import { Race, randomSeed } from "./wf-net.js";
 
@@ -16,6 +17,12 @@ let race = null, mode = "idle", pending = false, countdownEnd = 0, soloSeed = ""
 $("name").value = localStorage.getItem("name") || "";
 const qcode = new URL(location.href).searchParams.get("c");
 if (qcode) $("code").value = qcode.toUpperCase();
+function renameSelf(n) {
+  $("name").value = n; try { localStorage.setItem("name", n); } catch {}
+  ws.send(JSON.stringify({ t: "name", name: n }));
+  const p = peers.get(me.id); if (p) p.name = n;
+  renderRoster();
+}
 const name = () => ($("name").value || "Guest").slice(0, 16);
 
 // ---------- relay lobby ----------
@@ -37,7 +44,7 @@ function onMsg(m) {
   if (m.t === "welcome") {
     me.id = m.id; hostId = m.host; m.peers.forEach((p) => peers.set(p.id, p));
     ws.send(JSON.stringify({ t: "name", name: name() })); peers.get(me.id).name = name();
-    $("lcode").textContent = code; show("lobby"); renderRoster();
+    $("lcode").textContent = code; show("lobby"); renderRoster(); mountRename($("roster"), renameSelf, name());
   } else if (m.t === "join") { peers.set(m.peer.id, m.peer); renderRoster(); }
   else if (m.t === "rename") { const p = peers.get(m.id); if (p) p.name = m.name; renderRoster(); }
   else if (m.t === "leave") { peers.delete(m.id); if (m.host !== null) hostId = m.host; renderRoster(); if (race) race.removeOpponent(m.id); }
