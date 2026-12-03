@@ -118,6 +118,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "triadd-ffi"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "triadd-core",
+]
+
+[[package]]
 name = "triadd-wasm"
 version = "0.1.0"
 dependencies = [

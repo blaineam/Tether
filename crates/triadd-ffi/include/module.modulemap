@@ -1,0 +1,4 @@
+module TriAddFFI {
+    header "triadd_ffi.h"
+    export *
+}
