@@ -1,10 +1,16 @@
 import { mountRename } from '/name-edit.js';
 import init, { KernEngine, score, points_for_length } from './wasm/kern_wasm.js';
 import { Session, MODES } from './net.js';
+import { WORLD_IDS, worldName, applyWorld, react, initScene } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const show = (id) => ['home', 'lobby', 'game'].forEach((s) => $(s).classList.toggle('hidden', s !== id));
+const show = (id) => {
+  ['home', 'lobby', 'game'].forEach((s) => $(s).classList.toggle('hidden', s !== id));
+  $('result').classList.add('hidden');
+  if (id !== 'game') applyWorld(homeWorld);
+  scrollTo(0, 0);
+};
 const cap = (m) => m[0].toUpperCase() + m.slice(1);
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
@@ -18,7 +24,7 @@ const dayKey = `${Y}-${String(M).padStart(2, '0')}-${String(D).padStart(2, '0')}
 let eng, worlds, session, netMode = false;
 let solo = null; // {mode, board, found, played, since, done, final, key}
 let ws = null, code = '', peers = new Map(), meId = -1, hostId = -1, pickMode = 'wheel', pickDaily = false;
-let ending = false;
+let ending = false, homeWorld = 'ocean', resonance = {}, shown = null, lastBoardKey = '';
 
 async function start() {
   await init();
@@ -35,9 +41,20 @@ async function start() {
     send: (data, to) => ws && ws.readyState === 1 && ws.send(JSON.stringify({ t: 'msg', data, to })),
     onChange: (e) => { if (e.type === 'start') { netMode = true; show('game'); $('msg').textContent = ''; } render(); },
   });
-  $('sub').textContent = 'Word puzzles. Same board and same par for everyone.';
+  initScene();
+  homeWorld = eng.world_of_day(Y, M, D);
+  applyWorld(homeWorld);
+  resonance = parseResonance(worldsTxt);
+  $('sub').textContent = `Daily Kern — ${now.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}`;
+  renderHome();
+  $('friendsBtn').onclick = () => { const f = $('friends'); f.classList.toggle('hidden'); $('friendsBtn').setAttribute('aria-expanded', String(!f.classList.contains('hidden'))); };
+  $('rAgain').onclick = () => $('result').classList.add('hidden');
+  $('reopen').onclick = () => showResult();
+  $('rHome').onclick = () => { $('result').classList.add('hidden'); $('quit').onclick(new Event('x')); };
+  $('rNext').onclick = () => { $('result').classList.add('hidden'); session.start({ mode: session.cfg.mode, daily: false, day: [Y, M, D] }); };
   $('name').value = store.get('kern-name') || '';
   $('modeSeg').innerHTML = MODES.map((m) => `<button data-m="${m}" class="${m === pickMode ? 'on' : ''}">${cap(m)}</button>`).join('');
+  $('modeSeg').className = 'seg';
   $('modeSeg').onclick = (e) => { const m = e.target.dataset?.m; if (m) { pickMode = m; [...$('modeSeg').children].forEach((b) => b.classList.toggle('on', b.dataset.m === m)); } };
   $('srcSeg').onclick = (e) => { const d = e.target.dataset?.d; if (d != null) { pickDaily = d === '1'; [...$('srcSeg').children].forEach((b) => b.classList.toggle('on', b.dataset.d === d)); } };
   $('hostBtn').onclick = hostLobby;
@@ -49,8 +66,7 @@ async function start() {
   $('toLobby').onclick = () => { renderLobby(); show('lobby'); };
   $('leave').onclick = (e) => { e.preventDefault(); leaveLobby(); };
   $('quit').onclick = (e) => { e.preventDefault(); if (netMode) { renderLobby(); show('lobby'); } else { soloPause(); show('home'); } };
-  $('solo').onclick = () => { netMode = false; selectSolo('wheel'); show('game'); };
-  $('go').onclick = submit;
+    $('go').onclick = submit;
   $('word').onkeydown = (e) => { if (e.key === 'Enter') submit(); };
   $('finish').onclick = finish;
   setInterval(tick, 250);
@@ -73,7 +89,7 @@ const name = () => ($('name').value.trim() || 'Guest').slice(0, 16);
 async function hostLobby() {
   $('homeErr').textContent = '';
   try { connect((await (await fetch('/api/new')).json()).code); }
-  catch { $('homeErr').textContent = "Couldn't reach the relay. Check your connection."; }
+  catch { $('homeErr').textContent = "Couldn't reach the relay. Check your connection. The daily still works offline."; }
 }
 function connect(c) {
   store.set('kern-name', name());
@@ -177,6 +193,7 @@ function submit() {
     return;
   }
   $('msg').textContent = `+${points_for_length(word.length)}  ${word}`;
+  celebrate(word);
   if (netMode) { session.submit(word); return; }
   solo.found.push(word);
   if (allPlacedFound(cur())) finish(); else { soloSave(); render(); }
@@ -201,42 +218,129 @@ function finish() {
   render();
 }
 
+
+const ICONS = {
+  wheel: '<svg class="ico" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="6" r="3.4"/><circle cx="25" cy="11" r="3.4"/><circle cx="25" cy="21" r="3.4"/><circle cx="16" cy="26" r="3.4"/><circle cx="7" cy="21" r="3.4"/><circle cx="7" cy="11" r="3.4"/><circle cx="16" cy="16" r="3.4"/></svg>',
+  search: '<svg class="ico" viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="13" y="4" width="6" height="6" rx="1.5"/><rect x="22" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="13" width="6" height="6" rx="1.5"/><rect x="13" y="13" width="6" height="6" rx="1.5"/><rect x="22" y="13" width="6" height="6" rx="1.5"/><rect x="4" y="22" width="6" height="6" rx="1.5"/><rect x="13" y="22" width="6" height="6" rx="1.5"/><rect x="22" y="22" width="6" height="6" rx="1.5"/></svg>',
+  chain: '<svg class="ico" viewBox="0 0 32 32" aria-hidden="true"><circle cx="8" cy="7" r="3.4"/><circle cx="24" cy="25" r="3.4"/><path d="M10 9.500c5 3.500 -3 9 3 11.500s8 .5 9 1"/></svg>',
+};
+const CHEV = '<svg class="chev" viewBox="0 0 18 18" aria-hidden="true"><path d="m6 3 6 6-6 6"/></svg>';
+const MODE_BLURB = { wheel: 'Spell the crossword from the wheel', search: 'Find the hidden words', chain: 'Drag a path through touching tiles' };
+function renderHome() {
+  $('modeCards').innerHTML = MODES.map((m) => {
+    const sv = store.get(`kern.${dayKey}.${m}`);
+    const st = sv && sv.done ? `Finished · ${sv.final.toLocaleString()}` : sv && sv.found?.length ? `${sv.found.length} found so far` : MODE_BLURB[m];
+    return `<button class="mode ${sv && sv.done ? 'done' : ''}" data-m="${m}" role="listitem">${ICONS[m]}<span class="nm">${cap(m)}<span class="st">${st}</span></span>${CHEV}</button>`;
+  }).join('');
+  $('modeCards').onclick = (e) => {
+    const b = e.target.closest('.mode'); if (!b) return;
+    netMode = false; selectSolo(b.dataset.m); show('game'); applyWorld(solo.board.world); render();
+  };
+  const chipBg = (id) => { applyChipVars(id); };
+  $('worldChips').innerHTML = WORLD_IDS.map((id) => `<button class="chip ${id === homeWorld ? 'on' : ''}" data-w="${id}" style="background:${CHIPS[id]}">${worldName(id)}</button>`).join('');
+  $('worldChips').onclick = (e) => { const w = e.target.dataset?.w; if (!w) return; homeWorld = w; applyWorld(w); [...$('worldChips').children].forEach((c) => c.classList.toggle('on', c.dataset.w === w)); };
+}
+function applyChipVars() {}
+// Chip backgrounds are each world's mid tone (dark enough for white text).
+const CHIPS = { ocean: '#0A4A63', sunset: '#7A2E52', forest: '#1E4032', desert: '#7A4545', library: '#3E3226', park: '#2F6A41', river: '#1F5F6B', printshop: '#2E2E35', autumn: '#6E3A32', halloween: '#43265E', harvest: '#5C3A2B', snowfall: '#1C3A5F', midnight: '#232345', winter: '#2E4257', spring: '#3F6E4D', easter: '#6B4F8C', summer: '#1F6E73', fourthofjuly: '#1B2A52' };
+
+// ---- resonance: words a world especially likes (visual reaction only; never scoring) ----
+function parseResonance(txt) {
+  const out = {};
+  try { for (const [w, body] of Object.entries(JSON.parse(txt))) out[w] = new Set(body.split('\n').filter((l) => l && l[0] !== '#').map((l) => l.replace('*', '').trim())); } catch {}
+  return out;
+}
+function celebrate(word) {
+  const c = cur(); if (!c) return;
+  const w = c.board.world;
+  const big = !!(resonance[w] && resonance[w].has(word));
+  const r = $('board').getBoundingClientRect();
+  react(big, r.left + r.width / 2, r.top + Math.min(r.height / 2, 200));
+  if (big) $('msg').textContent += `  ·  the ${worldName(w).toLowerCase()} stirs`;
+}
+
+function fmtTime(s) { s = Math.floor(s); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+
 function render() {
   const c = cur(); if (!c || !game()) return;
   const b = c.board, pts = earnedOf(c);
   const live = c.done ? c.final : score(pts, b.parPoints, b.parWords, c.elapsed());
-  $('world').textContent = `${c.label} · ${cap(c.mode)} · ${b.world}`;
+  applyWorld(b.world);
+  const lbl = c.label === dayKey ? 'Daily Kern' : c.label;
+  $('gtitle').textContent = cap(c.mode);
+  $('world').textContent = `${lbl} · ${worldName(b.world)}`;
   $('par').textContent = b.parPoints; $('pw').textContent = b.parWords;
   $('pts').textContent = pts; $('score').textContent = live.toLocaleString();
-  $('q').textContent = `${Math.round(Math.min(1, pts / Math.max(1, b.parPoints)) * 100)}%`;
+  const pct = Math.min(100, Math.round(Math.min(1, pts / Math.max(1, b.parPoints)) * 100));
+  $('q').textContent = `${pct}%`;
+  $('barFill').style.width = `${pct}%`; $('barA').setAttribute('aria-valuenow', pct);
   $('word').disabled = $('go').disabled = $('finish').disabled = c.done;
+  $('reopen').classList.toggle('hidden', !c.done);
+  $('finish').classList.toggle('hidden', c.done);
   if (c.done) $('msg').textContent = `Final score locked: ${c.final.toLocaleString()}.`;
+  const key = JSON.stringify([c.mode, b.world, netMode, c.found.length, c.done, b.parPoints, c.mode === 'chain' ? b.chain.letters : '']);
   $('board').innerHTML = boardHTML(c);
   $('found').innerHTML = foundHTML(c);
   $('boardCard').classList.toggle('hidden', !netMode);
   if ($('soloTabs')) $('soloTabs').classList.toggle('hidden', netMode);
+  let sbHTML = '';
   if (netMode) {
     const st = session.standings();
-    $('sb').innerHTML = st.map((r, i) => {
+    sbHTML = st.map((r, i) => {
       const p = peers.get(r.id);
       const nm = p ? p.name : `Player ${r.id}`;
-      return `<li class="${r.id === meId ? 'me' : ''}"><span class="nm">${r.done ? i + 1 + '. ' : ''}${esc(nm)}${r.id === meId ? ' (you)' : ''}</span>` +
+      return `<li class="${r.id === meId ? 'me' : ''} ${i === 0 && r.score > 0 ? 'lead' : ''}"><span class="nm">${r.done ? i + 1 + '. ' : ''}${esc(nm)}${r.id === meId ? ' (you)' : ''}</span>` +
              `<span class="pt">${r.pts} pts · ${r.n} words${r.done ? '' : ' · playing'}</span><b>${r.score.toLocaleString()}</b></li>`;
     }).join('');
+    $('sb').innerHTML = sbHTML;
     const everyone = [...peers.keys()].every((id) => session.prog[id]?.done);
-    $('again').classList.toggle('hidden', !(session.isHost && c.done && everyone));
-    $('note').textContent = 'Same puzzle, same par, everyone.';
+    const canNext = session.isHost && c.done && everyone;
+    $('again').classList.toggle('hidden', !canNext);
+    $('note').textContent = ws && ws.readyState === 1 ? 'Same puzzle, same par, everyone.' : 'Disconnected from the lobby. Your score is kept.';
   } else {
-    $('note').textContent = 'Same puzzle, same par, everywhere. No server.';
+    $('note').textContent = 'Same puzzle, same par, everywhere. Works offline.';
     soloTabs();
   }
+  if (c.done) { const k = `${c.mode}|${b.world}|${netMode}|${session?.round}`; if (shown !== k) { shown = k; showResult(sbHTML); } else if (!$('result').classList.contains('hidden')) fillResult(sbHTML); }
+  else shown = null;
+  if (!netMode) renderHomeSoon();
+}
+let homeTimer = 0;
+function renderHomeSoon() { clearTimeout(homeTimer); homeTimer = setTimeout(renderHome, 0); }
+
+function fillResult(sbHTML) {
+  const c = cur(); if (!c) return;
+  const b = c.board, pts = earnedOf(c);
+  const pct = Math.round(Math.min(1, pts / Math.max(1, b.parPoints)) * 100);
+  $('rscore').textContent = (c.final ?? 0).toLocaleString();
+  const badge = $('rbadge');
+  if (c.mode === 'chain') { badge.textContent = pts >= b.parPoints ? 'Par reached!' : 'Short of par'; badge.className = 'parbadge' + (pts >= b.parPoints ? '' : ' short'); }
+  else { badge.textContent = ''; }
+  $('rline').textContent = `${pct}% of par · ${c.found.length} ${c.found.length === 1 ? 'word' : 'words'}`;
+  $('rtime').textContent = fmtTime(c.elapsed());
+  $('rpar').textContent = `${pts} / ${b.parPoints}`;
+  const bestKey = `kern.best.${c.mode}`;
+  const prev = store.get(bestKey);
+  const best = Math.max(prev || 0, c.final || 0);
+  if (c.final && best !== prev) store.set(bestKey, best);
+  $('rbest').textContent = best ? best.toLocaleString() : '–';
+  $('rsb').innerHTML = sbHTML || '';
+  $('rNext').classList.toggle('hidden', !(netMode && session.isHost));
+  $('rAgain').textContent = 'Review board';
+  $('rHome').textContent = netMode ? 'Lobby' : 'Home';
+}
+function showResult(sbHTML) {
+  if (sbHTML === undefined) sbHTML = netMode ? $('sb').innerHTML : '';
+  fillResult(sbHTML);
+  $('result').classList.remove('hidden');
+  $('rAgain').focus({ preventScroll: true });
 }
 function soloTabs() {
   let t = $('soloTabs');
   if (!t) {
-    t = document.createElement('div'); t.id = 'soloTabs'; t.className = 'tabs'; t.style.marginBottom = '8px';
-    $('board').parentNode.insertBefore(t, $('board').parentNode.firstChild);
-    t.onclick = (e) => { const m = e.target.dataset?.m; if (m) { soloPause(); selectSolo(m); } };
+    t = document.createElement('div'); t.id = 'soloTabs'; t.className = 'seg';
+    $('boardCardTop').parentNode.insertBefore(t, $('boardCardTop'));
+    t.onclick = (e) => { const m = e.target.dataset?.m; if (m) { soloPause(); selectSolo(m); render(); } };
   }
   t.innerHTML = MODES.map((m) => `<button data-m="${m}" class="${m === solo.mode ? 'on' : ''}">${cap(m)}</button>`).join('');
 }
@@ -262,25 +366,39 @@ function boardHTML(c) {
       const cell = cells.get(`${r},${col}`);
       if (!cell) { g += '<div class="t empty"></div>'; continue; }
       const s = shown.get(`${r},${col}`);
-      g += `<div class="t ${cell.found ? 'show' : ''} ${s && !cell.found ? 'start' : ''}">${cell.found || s ? cell.ch : ''}</div>`;
+      const cls = cell.found ? 'show' : s ? 'start' : 'hole';
+      g += `<div class="t ${cls}">${cell.found || s ? cell.ch : ''}</div>`;
     }
-    const wheel = [...w.wheelLetters].map((ch) => `<div class="t">${ch}</div>`).join('');
-    return `<div class="wheel">${wheel}</div><div class="grid" style="grid-template-columns:repeat(${w.cols},minmax(0,34px))">${g}</div>`;
+    const letters = [...w.wheelLetters];
+    const n = letters.length;
+    const ring = letters.map((ch, i) => {
+      const a = (i / n) * 2 * Math.PI - Math.PI / 2;
+      return `<button class="t" type="button" data-ch="${ch}" style="left:${50 + 39 * Math.cos(a)}%;top:${50 + 39 * Math.sin(a)}%" aria-label="Letter ${ch}">${ch}</button>`;
+    }).join('');
+    const colsMax = Math.min(w.cols * 52, 440);
+    return `<div class="grid" style="--n:${w.cols};grid-template-columns:repeat(${w.cols},1fr);max-width:${colsMax}px">${g}</div><div class="ring" id="ring">${ring}</div>`;
   }
   if (c.mode === 'search') {
     const s = c.board.search, hit = new Set();
     for (const p of s.placements) if (found.includes(p.word))
       for (let i = 0; i < p.word.length; i++) hit.add((p.row + p.dr * i) * s.size + p.col + p.dc * i);
     const g = [...s.letters].map((ch, i) => `<div class="t ${hit.has(i) ? 'hit' : ''}">${ch}</div>`).join('');
-    return `<div class="grid" style="grid-template-columns:repeat(${s.size},minmax(0,40px))">${g}</div>`;
+    return `<div class="grid" style="--n:${s.size};grid-template-columns:repeat(${s.size},1fr);max-width:${Math.min(s.size * 56, 460)}px">${g}</div>`;
   }
   const ch = c.board.chain;
-  const g = [...ch.letters].map((l) => `<div class="t" style="font-size:24px">${l}</div>`).join('');
-  return `<div class="grid" style="grid-template-columns:repeat(${ch.size},minmax(0,64px))">${g}</div><p class="dim" style="text-align:center;margin:0">Any path through touching tiles, 3+ letters.</p>`;
+  const g = [...ch.letters].map((l) => `<div class="t">${l}</div>`).join('');
+  return `<div class="chain" style="grid-template-columns:repeat(${ch.size},1fr)">${g}</div><p class="hint">Any path through touching tiles, 3+ letters.</p>`;
 }
 function foundHTML(c) {
-  if (c.mode === 'search') return c.board.search.placements.map((p) => `<span class="${c.found.includes(p.word) ? 'f' : ''}">${p.word}</span>`).join('');
-  return c.found.map((w) => `<span class="f">${w}</span>`).join('');
+  if (c.mode === 'search') return c.board.search.placements.map((p) => { const f = c.found.includes(p.word); return `<span class="${f ? 'f s' : ''}">${p.word}</span>`; }).join('');
+  return c.found.map((w) => `<span class="f sm">${w}<em>${points_for_length(w.length)}</em></span>`).join('');
 }
+
+// Tapping a wheel letter types it (handy on a phone; the word box still takes the keyboard).
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('#ring .t'); if (!b) return;
+  const i = $('word'); if (i.disabled) return;
+  i.value += b.dataset.ch.toLowerCase();
+});
 
 start().catch((e) => { $('sub').textContent = 'Failed to load: ' + e; });

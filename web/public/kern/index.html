@@ -3,100 +3,135 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#052A3E">
+<meta name="color-scheme" content="dark light">
 <title>Kern</title>
-<style>
-:root{--bg:#0e1116;--card:#171b22;--ink:#e8ecf2;--dim:#8a93a3;--line:#262c36;--acc:#5b8cff;--ok:#38b27a;--tile:#222a36;--bad:#e5645b}
-@media (prefers-color-scheme: light){:root{--bg:#f3f5f8;--card:#fff;--ink:#12151a;--dim:#5d6676;--line:#dde2ea;--acc:#2f5fe0;--ok:#1d8a57;--tile:#e9edf4;--bad:#c4372e}}
-*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif}
-main{max-width:520px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) 16px 40px}
-h1{font-size:22px;margin:8px 0 2px}p.sub{color:var(--dim);margin:0 0 14px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0}
-.hidden{display:none!important}
-.tabs{display:flex;gap:8px}.tabs button{flex:1}
-button,input{font:inherit;border-radius:12px;border:1px solid var(--line);padding:11px 14px;background:var(--card);color:var(--ink)}
-button{cursor:pointer}button.on,button.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
-button:disabled,input:disabled{opacity:.5}
-.row{display:flex;gap:8px}.row>input{flex:1;min-width:0}.row>button{flex:1}
-input.code{text-transform:uppercase;letter-spacing:.2em;text-align:center}
-.grid{display:grid;gap:4px;justify-content:center;margin:8px 0}
-.t{width:100%;aspect-ratio:1;border-radius:8px;background:var(--tile);display:flex;align-items:center;justify-content:center;font-weight:700;text-transform:uppercase}
-.t.empty{background:transparent}.t.show{background:var(--ok);color:#fff}.t.start{outline:2px solid var(--acc)}.t.hit{background:var(--ok);color:#fff}
-.wheel{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:8px 0}
-.wheel .t{width:44px;font-size:20px;border-radius:50%}
-.words{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.words span{padding:2px 8px;border-radius:999px;background:var(--tile);text-transform:uppercase;font-size:13px}
-.words span.f{background:var(--ok);color:#fff}
-.stats{display:flex;justify-content:space-between;color:var(--dim);font-size:14px}
-.big{font-size:40px;font-weight:800;text-align:center;margin:4px 0}.dim{color:var(--dim)}.msg{min-height:1.4em;color:var(--dim);font-size:14px}
-.cap{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
-.roster{list-style:none;margin:8px 0;padding:0}.roster li{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)}
-.sb li .nm{flex:1}.sb li .pt{color:var(--dim);margin-right:12px;font-variant-numeric:tabular-nums}.sb li b{font-variant-numeric:tabular-nums}
-.sb li.me .nm{font-weight:700}
-.err{color:var(--bad)}
-a{color:var(--acc)}
-</style>
+<link rel="icon" type="image/png" href="assets/icon-180.png">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="stylesheet" href="kern.css">
 </head>
-<body><main>
-<h1>Kern</h1>
+<body>
+<div id="sky" aria-hidden="true">
+  <div class="rays"><i></i><i></i><i></i></div>
+  <canvas id="fx"></canvas>
+  <div id="ground"></div>
+</div>
 
+<main>
+<!-- ============ HOME ============ -->
 <section id="home">
-  <p class="sub" id="sub">Loading…</p>
-  <div class="card">
-    <div class="cap">Your name</div>
-    <div class="row" style="margin-top:6px"><input id="name" maxlength="16" placeholder="Guest" autocomplete="off"></div>
+  <header class="hero">
+    <h1 class="wordmark" aria-label="Kern"><span class="wm"><span>K</span><span>e</span><span>r</span><span>n</span></span>
+      <svg class="caret" viewBox="0 0 24 14" aria-hidden="true"><path d="M3 11 12 3l9 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </h1>
+    <p class="tagline">Handle letters with care.</p>
+    <p class="dailycap cap" id="sub">Loading…</p>
+  </header>
+
+  <div class="modes" id="modeCards" role="list"></div>
+
+  <div class="pills">
+    <button class="pill" id="friendsBtn" aria-expanded="false" aria-controls="friends">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.4 3-5 6-5s5.400 1.600 6 5"/><circle cx="17" cy="9" r="2.4"/><path d="M17 14c2.200 0 3.600 1.300 4 4"/></svg>
+      Play with friends</button>
   </div>
-  <div class="card">
-    <div class="cap">Play with friends</div>
-    <p class="dim" style="margin:6px 0 10px">Everyone races the same puzzle and the same par, with a live scoreboard.</p>
+
+  <div class="glass hidden" id="friends">
+    <label class="cap" for="name">Your name</label>
+    <div class="row" style="margin:6px 0 14px"><input id="name" maxlength="16" placeholder="Guest" autocomplete="off"></div>
+    <p class="dim" style="margin:0 0 10px">Everyone races the same puzzle and the same par, with a live scoreboard. Needs a connection; the daily works without one.</p>
     <div class="row"><button id="hostBtn" class="primary">Create a lobby</button><button id="joinGo">Join with a code</button></div>
-    <div class="row hidden" id="joinRow" style="margin-top:10px"><input id="code" class="code" maxlength="8" placeholder="CODE" autocomplete="off"><button id="joinBtn" class="primary">Join</button></div>
-    <div class="msg err" id="homeErr"></div>
+    <div class="row hidden" id="joinRow" style="margin-top:10px"><input id="code" class="code" maxlength="8" placeholder="CODE" autocomplete="off" aria-label="Lobby code"><button id="joinBtn" class="primary">Join</button></div>
+    <div class="msg err" id="homeErr" role="status"></div>
   </div>
-  <div class="card">
-    <div class="cap">Solo</div>
-    <p class="dim" style="margin:6px 0 10px">Today's daily, offline, same board and par as the app.</p>
-    <button id="solo" class="primary" style="width:100%">Play today's daily</button>
-  </div>
+
+  <div class="worlds" id="worldChips" aria-label="World"></div>
 </section>
 
+<!-- ============ LOBBY ============ -->
 <section id="lobby" class="hidden">
-  <div class="card">
-    <div class="cap">Lobby code</div><div class="big" id="lcode"></div>
-    <div class="msg" id="lstatus"></div>
+  <div class="topbar">
+    <button class="circle" id="leave" aria-label="Leave lobby"><svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg></button>
+    <h2>Play with friends</h2><span class="spacer"></span>
+  </div>
+  <div class="glass center">
+    <div class="cap">Lobby code</div><div class="code-big" id="lcode"></div>
+    <div class="msg" id="lstatus" role="status"></div>
     <ul class="roster" id="roster"></ul>
     <div class="row"><button id="share">Copy invite link</button></div>
   </div>
-  <div class="card hidden" id="hostCtl">
+  <div class="glass hidden" id="hostCtl">
     <div class="cap">Puzzle</div>
-    <div class="tabs" id="modeSeg" style="margin:8px 0"></div>
-    <div class="tabs" id="srcSeg" style="margin:8px 0"><button data-d="0" class="on">Fresh puzzle</button><button data-d="1">Today's daily</button></div>
-    <button id="start" class="primary" style="width:100%">Start</button>
+    <div class="seg" id="modeSeg"></div>
+    <div class="seg" id="srcSeg"><button data-d="0" class="on">Fresh puzzle</button><button data-d="1">Today's daily</button></div>
+    <button id="start" class="primary wide">Start</button>
   </div>
-  <div class="card" id="guestWait"><span class="dim">Waiting for the host to pick a puzzle…</span></div>
-  <p><a href="#" id="leave">Leave lobby</a></p>
+  <div class="glass hidden" id="guestWait"><span class="dim">Waiting for the host to pick a puzzle…</span></div>
 </section>
 
+<!-- ============ GAME ============ -->
 <section id="game" class="hidden">
-  <div class="card">
-    <div class="stats"><span id="world"></span><span id="clock">0:00</span></div>
+  <div class="topbar">
+    <button class="circle" id="quit" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg></button>
+    <h2 id="gtitle">Wheel</h2>
+    <span class="clockpill" id="clock" aria-label="Time played">0:00</span>
+  </div>
+  <p class="worldline cap" id="world"></p>
+
+  <div class="prog">
+    <div>
+      <div class="cap"><b id="pts">0</b> of <b id="par">0</b> par points</div>
+      <div class="bar" role="progressbar" aria-label="Par progress" aria-valuemin="0" aria-valuemax="100" id="barA"><i id="barFill"></i></div>
+    </div>
+    <div class="right"><span class="cap"><b id="pw">0</b> par words</span>
+      <span class="cap" id="q" hidden>0%</span></div>
+  </div>
+
+  <div class="boardwrap" id="boardCardTop">
     <div id="board"></div>
-    <div class="row" style="margin-top:10px"><input id="word" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="type a word"><button id="go" class="primary" style="flex:0 0 auto">Add</button></div>
-    <div class="msg" id="msg"></div>
   </div>
-  <div class="card">
-    <div class="stats"><span>Points <b id="pts">0</b> / par <b id="par">0</b></span><span>Par words <b id="pw">0</b></span></div>
+
+  <div class="entry">
+    <input id="word" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Type a word" aria-label="Type a word">
+    <button id="go" class="primary">Add</button>
+  </div>
+  <div class="msg" id="msg" role="status" aria-live="polite"></div>
+  <div class="words" id="found"></div>
+
+  <div class="scorebox">
+    <div class="cap">Score, normalized to par</div>
     <div class="big" id="score">0</div>
-    <div class="stats"><span>quality <b id="q">0%</b></span><span id="note">Same puzzle, same par, everywhere.</span></div>
-    <div class="row" style="margin-top:10px"><button id="finish">Finish &amp; lock score</button></div>
-    <div class="words" id="found"></div>
+    <div class="note" id="note"></div>
+    <div class="row"><button id="finish">Finish &amp; lock score</button><button id="reopen" class="hidden">Results</button></div>
   </div>
-  <div class="card hidden" id="boardCard">
-    <div class="cap">Scoreboard</div>
+
+  <div class="glass hidden" id="boardCard">
+    <div class="cap">Race scoreboard</div>
     <ul class="roster sb" id="sb"></ul>
     <div class="row hidden" id="again"><button id="again1" class="primary">Next puzzle</button><button id="toLobby">Lobby</button></div>
   </div>
-  <p><a href="#" id="quit">Back</a></p>
 </section>
 
+<!-- ============ RESULTS ============ -->
+<div id="result" class="hidden" role="dialog" aria-modal="true" aria-labelledby="rtitle">
+  <div class="card">
+    <div class="cap" id="rtitle">Puzzle complete</div>
+    <div class="rscore" id="rscore">0</div>
+    <div class="parbadge" id="rbadge"></div>
+    <div class="rline" id="rline"></div>
+    <dl class="rstats">
+      <div><dt>Time</dt><dd id="rtime">0:00</dd></div>
+      <div><dt>Par points</dt><dd id="rpar">0</dd></div>
+      <div><dt>Best score</dt><dd id="rbest">–</dd></div>
+    </dl>
+    <ul class="roster sb light" id="rsb"></ul>
+    <button class="primary wide" id="rAgain">Review board</button>
+    <button class="soft wide" id="rNext">Next puzzle</button>
+    <button class="plain" id="rHome">Home</button>
+  </div>
+</div>
+</main>
+
 <script type="module" src="kern.js"></script>
-</main></body>
+</body>
 </html>
