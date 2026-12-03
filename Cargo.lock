@@ -239,6 +239,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "wiseflyer-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tether-core",
+]
+
+[[package]]
+name = "wiseflyer-wasm"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tether-core",
+ "wasm-bindgen",
+ "wiseflyer-core",
+]
+
+[[package]]
 name = "zap-core"
 version = "0.1.0"
 dependencies = [
