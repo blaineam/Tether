@@ -33,3 +33,8 @@ node web/zap-wasm-parity.mjs                # WASM vs Swift golden vectors
 cd relay && npx wrangler dev --port 8799 &  node zap-e2e.mjs localhost:8799   # two-client duel through the relay
 ```
 Race rules (faster correct answer draws; ties → host) are ported from the app's view model, which lives outside ZapCore, so they are covered by rule tests rather than Swift vectors.
+
+## Wise Flyer
+`crates/wiseflyer-core` (fixed-step integrator, models, ghosts; see its `DESIGN.md`), `crates/wiseflyer-wasm`, `tools/wiseflyer-ref-swift` (Swift reference + golden generator),
+`web/public/wiseflyer/` (canvas page: solo + ghost, N-player race over the relay), gates `web/wiseflyer-parity.mjs` and `relay/e2e-wiseflyer.mjs`.
+Web WASM: `wasm-pack build crates/wiseflyer-wasm --target web --release --out-dir ../../web/public/wiseflyer/pkg`.

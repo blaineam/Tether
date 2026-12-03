@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Wise Flyer — race</title>
+<style>
+:root{--bg:#0f1b2d;--fg:#eef3fb;--dim:#8da2c0;--card:#1a2a44;--acc:#ff6b5a}
+@media (prefers-color-scheme: light){:root{--bg:#dfeaf7;--fg:#10223c;--dim:#52698a;--card:#f4f8fd}}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+.hidden{display:none!important}
+#home,#lobby{max-width:420px;margin:0 auto;padding:24px 16px}
+h1{margin:8px 0 4px}p.dim,.dim{color:var(--dim)}
+.card{background:var(--card);border-radius:14px;padding:14px;margin:12px 0}
+button,input,textarea{font:inherit;border-radius:10px;border:1px solid var(--dim);padding:10px 14px;background:var(--card);color:var(--fg)}
+button{background:var(--acc);border:0;color:#fff;font-weight:600;cursor:pointer}button.alt{background:transparent;border:1px solid var(--dim);color:var(--fg)}
+input,textarea{width:100%;margin:4px 0}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.score{display:flex;justify-content:space-between;padding:4px 0}
+#game{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+canvas{height:100%;max-width:100%;aspect-ratio:390/844;touch-action:none;background:#8ecdf5}
+#hud{position:fixed;left:8px;top:8px;right:8px;pointer-events:none;font-weight:700;text-shadow:0 1px 3px #0008;color:#fff}
+#hud div{display:flex;justify-content:space-between}
+#end{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#000a;color:#fff;gap:10px;text-align:center}
+</style></head><body>
+<div id="home">
+  <h1>Wise Flyer</h1>
+  <p class="dim">Same deterministic physics as the app. Race a friend live, or beat your ghost.</p>
+  <div class="card">
+    <input id="name" placeholder="Your name" maxlength="16" autocomplete="off">
+    <div class="row"><button id="host">Host a race</button><button id="join" class="alt">Join</button></div>
+    <input id="code" placeholder="Lobby code" maxlength="8" autocomplete="off" style="text-transform:uppercase">
+  </div>
+  <div class="card">
+    <b>Solo + ghost</b>
+    <input id="seed" placeholder="Seed (blank = today's seed)" inputmode="numeric" autocomplete="off">
+    <button id="solo" style="width:100%">Play solo (race your best ghost)</button>
+    <details style="margin-top:8px"><summary class="dim">Race an iOS ghost</summary>
+      <textarea id="ghostjson" rows="3" placeholder="Paste GhostReplayData JSON from the app"></textarea>
+    </details>
+  </div>
+</div>
+<div id="lobby" class="hidden">
+  <h1>Lobby <span id="lcode"></span></h1>
+  <div class="card" id="roster"></div>
+  <div class="row"><button id="share" class="alt">Copy invite link</button><button id="start">Start race</button></div>
+  <p class="dim" id="wait">Waiting for the host to start…</p>
+</div>
+<div id="game" class="hidden"><canvas id="cv" width="390" height="844"></canvas><div id="hud"><div><span id="hl"></span><span id="hr"></span></div></div></div>
+<div id="end" class="hidden"><h1 id="etitle"></h1><div id="erows"></div><button id="again">Play again</button><button id="back" class="alt">Menu</button></div>
+<script type="module" src="wf.js"></script>
+</body></html>
