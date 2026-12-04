@@ -335,7 +335,8 @@ function buildPad() {
   pad.onpointermove = (e) => { if (!down.has(e.pointerId)) return; const t = document.elementFromPoint(e.clientX, e.clientY)?.closest?.(".pb"); if (t && pad.contains(t) && t !== down.get(e.pointerId)) { down.set(e.pointerId, t); refresh(); } };
   const up = (e) => { down.delete(e.pointerId); refresh(); };
   pad.onpointerup = up; pad.onpointercancel = up;
-  if (matchMedia("(pointer:coarse)").matches) pad.classList.remove("auto");
+  // Touch devices always get the pad (an iPad with a trackpad reports a fine pointer); only a real controller replaces it.
+  if (matchMedia("(pointer:coarse)").matches || navigator.maxTouchPoints > 0) pad.classList.remove("auto");
 }
 // Safari (iPhone especially) can refuse to start sound or video that was not started inside a tap: one big honest button fixes it.
 function needTap() { if (S.stage === "failed") return; $("tap").style.display = "flex"; }
