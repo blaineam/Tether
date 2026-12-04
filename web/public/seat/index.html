@@ -4,12 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0820">
 <meta name="robots" content="noindex">
 <title>Parlor Remote Seat</title>
 <style>
   :root { --bg:#0b0820; --panel:#150f36; --cyan:#2ee6ff; --mint:#3dffb0; --pink:#ff3d99; --violet:#9a6bff; --dim:#a9a4c9; color-scheme: dark; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin:0; height:100%; background:var(--bg); color:#fff; font:16px/1.4 system-ui,-apple-system,sans-serif; overscroll-behavior:none; }
+  html, body { margin:0; height:100%; height:100dvh; -webkit-touch-callout:none; -webkit-text-size-adjust:100%; background:var(--bg); color:#fff; font:16px/1.4 system-ui,-apple-system,sans-serif; overscroll-behavior:none; }
   body { display:flex; flex-direction:column; align-items:center; padding:max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); gap:10px; touch-action:none; user-select:none; -webkit-user-select:none; }
   h1 { margin:6px 0 0; font-size:1.4rem; letter-spacing:.02em; } h1 b { color:var(--cyan); }
   .sub { color:var(--dim); margin:0; text-align:center; max-width:34em; }
@@ -25,15 +29,47 @@
   #veil { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:20px; color:var(--dim); background:#0b0820cc; border-radius:10px; pointer-events:none; }
   #hud { display:flex; gap:6px; flex-wrap:wrap; justify-content:center; font:700 11px ui-monospace,monospace; color:#001; }
   #hud span { padding:2px 8px; border-radius:99px; background:var(--mint); } #hud span.warn { background:var(--pink); color:#fff; } #hud span.seat { background:var(--cyan); } #hud span.spec { background:var(--violet); color:#fff; }
-  #pad { width:100%; max-width:640px; display:none; justify-content:space-between; align-items:center; gap:10px; padding:4px 6px; }
-  .grp { position:relative; display:grid; gap:6px; } .dp { grid-template-columns:repeat(3,58px); grid-template-rows:repeat(3,58px); }
-  .face { grid-template-columns:repeat(3,58px); grid-template-rows:repeat(3,58px); }
-  .mid { display:flex; gap:8px; align-self:flex-end; } .sh { display:flex; gap:10px; position:absolute; left:0; right:0; top:-34px; justify-content:space-between; }
+  :root { --u: clamp(38px, calc((100vw - 150px) / 6), 58px); }
+  /* The pad is a grid so it always fits the width: shoulders on top, d-pad left, Select/Start between, face buttons right. */
+  #pad { width:100%; max-width:640px; display:none; grid-template-columns:auto 1fr auto; grid-template-areas:"shl . shr" "dp mid face"; align-items:end; gap:8px; padding:4px 2px; }
+  #pad.on { display:grid; }
+  .grp { position:relative; display:grid; gap:4px; }
+  .dp, .face { grid-template-columns:repeat(3,var(--u)); grid-template-rows:repeat(3,var(--u)); }
+  .dp { grid-area:dp; } .face { grid-area:face; }
+  .mid { grid-area:mid; display:flex; flex-direction:column; gap:8px; align-items:center; justify-self:center; }
+  .shl { grid-area:shl; justify-self:start; } .shr { grid-area:shr; justify-self:end; }
+  .shl .pb, .shr .pb { min-width:calc(var(--u) * 1.6); min-height:calc(var(--u) * .75); }
+  .dp .pb, .face .pb { min-width:0; min-height:0; }
   .pb { background:#ffffff1f; border:1px solid #ffffff22; border-radius:14px; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:14px; color:#fff; min-width:44px; min-height:34px; padding:0 8px; }
   .pb.on { background:var(--cyan); color:#001; box-shadow:0 0 14px var(--cyan); }
   .pb.fb { border-radius:50%; font-size:16px; }
   @media (pointer:fine) { #pad.auto { display:none !important; } }
+  @media (pointer:coarse) { #keys { display:none; } }
   #fs { position:fixed; right:10px; top:10px; z-index:5; padding:6px 10px; font-size:12px; display:none; }
+  /* A paused host (app switched away, pause menu, call): the picture stays, a slim bar says why. It never blocks the controls. */
+  #paused { position:absolute; left:8px; right:8px; bottom:8px; z-index:3; display:none; padding:8px 12px; border-radius:12px; background:#150f36ee; border:1px solid var(--cyan); color:#fff; font-size:.9rem; text-align:center; pointer-events:none; }
+  #tap { position:absolute; inset:0; z-index:4; display:none; align-items:center; justify-content:center; background:#0b0820b3; border-radius:10px; }
+  #tap button { font-size:1.1rem; padding:14px 22px; }
+  /* Phones on their side: the picture takes the middle, the pad sits in the side margins (never over the picture). */
+  @media (orientation:landscape) and (pointer:coarse) and (max-height:520px) {
+    body { padding:max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); gap:4px; }
+    h1, #tag, #keys { display:none; }
+    #stage { position:relative; }
+    #vwrap { padding:0 min(30vw, 230px); }
+    #hud { position:absolute; top:2px; left:50%; transform:translateX(-50%); z-index:2; opacity:.75; }
+    :root { --u: 50px; }
+    #pad, #pad.on { position:absolute; inset:0; max-width:none; padding:0; pointer-events:none; display:block; }
+    #pad .grp { pointer-events:auto; position:absolute; }
+    #pad .dp { left:max(6px, env(safe-area-inset-left)); bottom:14px; }
+    #pad .face { right:max(6px, env(safe-area-inset-right)); bottom:14px; }
+    #pad .shl { left:max(6px, env(safe-area-inset-left)); top:6px; }
+    #pad .shr { right:max(6px, env(safe-area-inset-right)); top:6px; }
+    #pad .mid { position:absolute; left:max(6px, env(safe-area-inset-left)); top:58px; flex-direction:row; pointer-events:auto; }
+    #pad .mid .pb { min-height:30px; font-size:11px; }
+    #fs { display:none !important; }
+    #paused { bottom:auto; top:48px; left:50%; right:auto; transform:translateX(-50%); width:min(46vw, 420px); font-size:.8rem; }
+  }
+  #pad.gp { display:none !important; }
 </style>
 </head>
 <body>
@@ -50,7 +86,7 @@
 
 <div id="stage">
   <button id="fs" class="alt">Full screen</button>
-  <div id="vwrap"><video id="v" autoplay playsinline></video><div id="veil">Connecting...</div></div>
+  <div id="vwrap"><video id="v" autoplay playsinline webkit-playsinline disablepictureinpicture disableremoteplayback></video><div id="veil">Connecting...</div><div id="tap"><button id="tapbtn">Tap to start the game</button></div><div id="paused"></div></div>
   <div id="hud"></div>
   <div id="pad"></div>
   <p class="muted" id="keys">Arrows or WASD move, Z/X/C/V buttons, E/R shoulders, Enter start, Shift select. Gamepads work too.</p>
@@ -98,6 +134,7 @@ $("go").onclick = () => {
   setErr(""); $("join").style.display = "none"; $("stage").style.display = "flex";
   // Autoplay needs this gesture: prime audio now.
   $("v").muted = false; $("v").play().catch(() => {});
+  try { const AC = window.AudioContext || window.webkitAudioContext; if (AC) { S.ac = new AC(); S.ac.resume(); } } catch {}   // iOS Safari: an audio context made in this tap keeps the page allowed to make sound
   start();
 };
 
@@ -161,13 +198,13 @@ async function makeOffer() {
     // The host does not label streams, so both tracks go into one MediaStream we own (audio would otherwise never be played).
     const v = $("v"); if (!S.ms) { S.ms = new MediaStream(); v.srcObject = S.ms; }
     S.ms.addTrack(e.track);
-    if (e.track.kind === "video") { v.play().catch(() => {}); watchFrames(); }
+    if (e.track.kind === "video") { v.play().catch(needTap); watchFrames(); setTimeout(() => { if (v.paused) needTap(); }, 1200); }
     try { e.receiver.playoutDelayHint = 0; e.receiver.jitterBufferTarget = 0; } catch {}
   };
   pc.onconnectionstatechange = () => {
     const s = pc.connectionState;
-    if (s === "connected") { S.live = true; clearTimeout(S.connectTimer); try { S.ws.close(); } catch {} veil(""); $("fs").style.display = "block"; S.stage = "live"; startStats(); }
-    if ((s === "failed" || s === "closed") && S.stage !== "failed") fail(S.live ? "The connection dropped." : "Couldn't connect directly. Some networks block this kind of connection. Try another network or Wi-Fi.");
+    if (s === "connected") { S.live = true; clearTimeout(S.connectTimer); try { S.ws.close(); } catch {} veil(""); if ($("fs")) $("fs").style.display = "block"; S.stage = "live"; startStats(); }
+    if ((s === "failed" || s === "closed") && S.stage !== "failed") fail(S.live ? (S.hostPaused ? "Your friend left Parlor for a while and the connection ended. When they are back in the game, tap Try again." : "The connection dropped.") : "Couldn't connect directly. Some networks block this kind of connection. Try another network or Wi-Fi.");
     if (s === "disconnected" && S.live) veil("Connection hiccup...");
     if (s === "connected") veil("");
   };
@@ -193,6 +230,8 @@ function onCtl(txt) {
   else if (m.t === "kick") fail("You were removed from the game.");
   else if (m.t === "bye") fail(m.why || "The host ended the session.");
   else if (m.t === "note") { S.note = m.text; renderHud(); }
+  else if (m.t === "paused") hostPaused(m.text);
+  else if (m.t === "resumed") hostResumed();
 }
 function pingLoop() { if (S.ctl && S.ctl.readyState === "open") S.ctl.send(JSON.stringify({ t: "ping", ts: performance.now() })); }
 
@@ -243,7 +282,8 @@ function renderHud() {
 }
 
 // ---------- input ----------
-function combine() { return (S.kbMask | S.touchMask | S.gpMask) & 0xffff; }
+// A tap can start and end between two animation frames; the latch keeps a press alive until it has been sent once.
+function combine() { return (S.kbMask | S.touchMask | S.gpMask | (S.latch || 0)) & 0xffff; }
 function inputLoop() {
   let last = -1, lastSent = 0;
   const tick = () => {
@@ -253,7 +293,7 @@ function inputLoop() {
     if (S.seat >= 0 && S.inp && S.inp.readyState === "open" && (m !== last || now - lastSent > 100 || (m && now - lastSent > 33))) {
       S.seq++; if (m !== last) S.pending.set(S.seq, performance.timeOrigin + now);
       S.inp.send(JSON.stringify({ t: "in", q: S.seq, m }));
-      last = m; lastSent = now;
+      last = m; lastSent = now; S.latch = 0;
     }
     requestAnimationFrame(tick);
   };
@@ -276,8 +316,8 @@ addEventListener("blur", () => { S.kbMask = 0; S.touchMask = 0; });
 
 function buildPad() {
   const pad = $("pad"); pad.innerHTML = ""; pad.classList.add("auto");
-  if (S.seat < 0) { pad.style.display = "none"; return; }
-  pad.style.display = ""; const L = LAYOUTS[S.layout];
+  pad.classList.remove("on"); if (S.seat < 0) return;
+  pad.classList.add("on"); const L = LAYOUTS[S.layout];
   const mk = (cls, lab, bit, extra) => { const d = document.createElement("div"); d.className = "pb " + (extra || ""); d.textContent = lab; d.dataset.b = bit; d.style.gridArea = cls || ""; return d; };
   const dp = document.createElement("div"); dp.className = "grp dp";
   [["1/2","▲",4],["2/1","◀",6],["2/3","▶",7],["3/2","▼",5]].forEach(([a,l,b]) => { const d = mk("", l, b); d.style.gridArea = a.replace("/", " / ") ; d.style.gridRow = a.split("/")[0]; d.style.gridColumn = a.split("/")[1]; dp.appendChild(d); });
@@ -286,17 +326,34 @@ function buildPad() {
   const fc = document.createElement("div"); fc.className = "grp face";
   const pos = { B:[3,2], A:[2,3], Y:[2,1], X:[1,2] };
   L.face.forEach((n) => { const d = mk("", n, BUTTON_BITS[n], "fb"); d.style.gridRow = pos[n][0]; d.style.gridColumn = pos[n][1]; fc.appendChild(d); });
-  if (L.sh.length) { const sh = document.createElement("div"); sh.className = "sh"; L.sh.forEach((n) => sh.appendChild(mk("", n, BUTTON_BITS[n]))); (n => { dp.appendChild(sh); })(); }
-  pad.append(dp, mid, fc);
+  const shs = [];
+  if (L.sh.length) { L.sh.forEach((n, i) => { const g = document.createElement("div"); g.className = "grp " + (i === 0 ? "shl" : "shr"); g.appendChild(mk("", n, BUTTON_BITS[n])); shs.push(g); }); }
+  pad.append(...shs, dp, mid, fc);
   const down = new Map();
-  const refresh = () => { let m = 0; for (const el of pad.querySelectorAll(".pb")) { const on = [...down.values()].includes(el); el.classList.toggle("on", on); if (on) m |= 1 << +el.dataset.b; } S.touchMask = m; };
+  const refresh = () => { let m = 0; for (const el of pad.querySelectorAll(".pb")) { const on = [...down.values()].includes(el); el.classList.toggle("on", on); if (on) m |= 1 << +el.dataset.b; } S.touchMask = m; S.latch = (S.latch || 0) | m; };
   pad.onpointerdown = (e) => { const el = e.target.closest(".pb"); if (!el) return; down.set(e.pointerId, el); pad.setPointerCapture?.(e.pointerId); refresh(); navigator.vibrate?.(8); e.preventDefault(); };
   pad.onpointermove = (e) => { if (!down.has(e.pointerId)) return; const t = document.elementFromPoint(e.clientX, e.clientY)?.closest?.(".pb"); if (t && pad.contains(t) && t !== down.get(e.pointerId)) { down.set(e.pointerId, t); refresh(); } };
   const up = (e) => { down.delete(e.pointerId); refresh(); };
   pad.onpointerup = up; pad.onpointercancel = up;
   if (matchMedia("(pointer:coarse)").matches) pad.classList.remove("auto");
 }
-$("fs").onclick = () => { const e = document.documentElement; (e.requestFullscreen || e.webkitRequestFullscreen)?.call(e); };
+// Safari (iPhone especially) can refuse to start sound or video that was not started inside a tap: one big honest button fixes it.
+function needTap() { if (S.stage === "failed") return; $("tap").style.display = "flex"; }
+$("tapbtn").onclick = () => { const v = $("v"); v.muted = false; v.play().then(() => { $("tap").style.display = "none"; }).catch(needTap); try { S.ac && S.ac.resume(); } catch {} };
+$("v").addEventListener("playing", () => { $("tap").style.display = "none"; });
+// Host paused / resumed messages come on the control channel (see onCtl).
+function hostPaused(text) { S.hostPaused = true; const p = $("paused"); p.textContent = text || "Host paused."; p.style.display = "block"; S.kbMask = 0; }
+function hostResumed() { S.hostPaused = false; $("paused").style.display = "none"; const v = $("v"); if (v.paused) v.play().catch(needTap); }
+// Leaving the tab or locking the phone must not leave a button held on the host.
+document.addEventListener("visibilitychange", () => { if (document.hidden) { S.kbMask = 0; S.touchMask = 0; } else { const v = $("v"); if (S.live && v.paused) v.play().catch(needTap); } });
+addEventListener("pagehide", () => { try { S.ctl && S.ctl.readyState === "open" && S.ctl.send(JSON.stringify({ t: "bye" })); } catch {} });
+// iOS pinch-zoom gestures would move the page under the controls.
+for (const ev of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(ev, (e) => e.preventDefault());
+// A real controller (the Gamepad API works in Safari on iOS and iPadOS) replaces the on-screen pad.
+addEventListener("gamepadconnected", () => $("pad").classList.add("gp"));
+addEventListener("gamepaddisconnected", () => { if (!(navigator.getGamepads ? [...navigator.getGamepads()].some((g) => g && g.connected) : false)) $("pad").classList.remove("gp"); });
+if (!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)) $("fs").remove();   // iPhone Safari has no page fullscreen; "Add to Home Screen" gives it
+$("fs") && ($("fs").onclick = () => { const e = document.documentElement; (e.requestFullscreen || e.webkitRequestFullscreen)?.call(e); });
 </script>
 </body>
 </html>
