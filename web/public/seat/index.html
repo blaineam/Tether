@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Parlor Remote Seat</title>
+<style>
+  :root { --bg:#0b0820; --panel:#150f36; --cyan:#2ee6ff; --mint:#3dffb0; --pink:#ff3d99; --violet:#9a6bff; --dim:#a9a4c9; color-scheme: dark; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; height:100%; background:var(--bg); color:#fff; font:16px/1.4 system-ui,-apple-system,sans-serif; overscroll-behavior:none; }
+  body { display:flex; flex-direction:column; align-items:center; padding:max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); gap:10px; touch-action:none; user-select:none; -webkit-user-select:none; }
+  h1 { margin:6px 0 0; font-size:1.4rem; letter-spacing:.02em; } h1 b { color:var(--cyan); }
+  .sub { color:var(--dim); margin:0; text-align:center; max-width:34em; }
+  .card { background:var(--panel); border:1px solid #ffffff14; border-radius:16px; padding:16px; width:100%; max-width:460px; box-shadow:0 0 28px #9a6bff22; }
+  label { color:var(--dim); font-size:.9rem; }
+  input[type=text] { width:100%; padding:11px 12px; border-radius:10px; border:1px solid #ffffff22; background:#0b0820; color:#fff; font-size:1rem; margin:6px 0 12px; user-select:text; -webkit-user-select:text; }
+  button { font:inherit; font-weight:700; border:0; border-radius:12px; padding:12px 18px; background:var(--cyan); color:#001; cursor:pointer; }
+  button.alt { background:#ffffff1a; color:#fff; } button:disabled { opacity:.4; }
+  .err { color:var(--pink); min-height:1.3em; margin:6px 0; } .muted { color:var(--dim); font-size:.9rem; }
+  #stage { display:none; width:100%; flex:1; min-height:0; flex-direction:column; align-items:center; gap:8px; }
+  #vwrap { position:relative; width:100%; flex:1; min-height:120px; display:flex; align-items:center; justify-content:center; }
+  video { max-width:100%; max-height:100%; background:#000; border-radius:10px; image-rendering:pixelated; box-shadow:0 0 36px #2ee6ff22; }
+  #veil { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:20px; color:var(--dim); background:#0b0820cc; border-radius:10px; pointer-events:none; }
+  #hud { display:flex; gap:6px; flex-wrap:wrap; justify-content:center; font:700 11px ui-monospace,monospace; color:#001; }
+  #hud span { padding:2px 8px; border-radius:99px; background:var(--mint); } #hud span.warn { background:var(--pink); color:#fff; } #hud span.seat { background:var(--cyan); } #hud span.spec { background:var(--violet); color:#fff; }
+  #pad { width:100%; max-width:640px; display:none; justify-content:space-between; align-items:center; gap:10px; padding:4px 6px; }
+  .grp { position:relative; display:grid; gap:6px; } .dp { grid-template-columns:repeat(3,58px); grid-template-rows:repeat(3,58px); }
+  .face { grid-template-columns:repeat(3,58px); grid-template-rows:repeat(3,58px); }
+  .mid { display:flex; gap:8px; align-self:flex-end; } .sh { display:flex; gap:10px; position:absolute; left:0; right:0; top:-34px; justify-content:space-between; }
+  .pb { background:#ffffff1f; border:1px solid #ffffff22; border-radius:14px; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:14px; color:#fff; min-width:44px; min-height:34px; padding:0 8px; }
+  .pb.on { background:var(--cyan); color:#001; box-shadow:0 0 14px var(--cyan); }
+  .pb.fb { border-radius:50%; font-size:16px; }
+  @media (pointer:fine) { #pad.auto { display:none !important; } }
+  #fs { position:fixed; right:10px; top:10px; z-index:5; padding:6px 10px; font-size:12px; display:none; }
+</style>
+</head>
+<body>
+<h1>Parlor <b>Remote Seat</b></h1>
+<p class="sub" id="tag">A friend invited you to play or watch their game. Free, no account, nothing to install.</p>
+
+<div id="join" class="card">
+  <label>Your name</label><input id="name" type="text" maxlength="20" autocomplete="off" placeholder="Player">
+  <label>Invite code</label><input id="code" type="text" maxlength="8" autocapitalize="characters" autocomplete="off">
+  <p class="err" id="jerr"></p>
+  <button id="go">Ask to join</button>
+  <p class="muted" id="privacy">The video comes straight from your friend's device to this page. The relay only passes a few setup messages and keeps nothing.</p>
+</div>
+
+<div id="stage">
+  <button id="fs" class="alt">Full screen</button>
+  <div id="vwrap"><video id="v" autoplay playsinline></video><div id="veil">Connecting...</div></div>
+  <div id="hud"></div>
+  <div id="pad"></div>
+  <p class="muted" id="keys">Arrows or WASD move, Z/X/C/V buttons, E/R shoulders, Enter start, Shift select. Gamepads work too.</p>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+const hash = new URLSearchParams(location.hash.slice(1));
+const ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
+const FPS_HINT = 60;
+const BUTTON_BITS = { B:0, Y:1, SELECT:2, START:3, UP:4, DOWN:5, LEFT:6, RIGHT:7, A:8, X:9, L:10, R:11, L2:12, R2:13 };
+// Per-system layouts: which face/shoulder buttons exist. The host sends one name in the seat message.
+const LAYOUTS = {
+  nes:     { face: ["B","A"], sh: [] },
+  gb:      { face: ["B","A"], sh: [] },
+  sms:     { face: ["B","A"], sh: [] },
+  genesis: { face: ["B","A","Y","X"], sh: [] },
+  snes:    { face: ["B","A","Y","X"], sh: ["L","R"] },
+  gba:     { face: ["B","A"], sh: ["L","R"] },
+  pce:     { face: ["B","A"], sh: [] },
+  arcade:  { face: ["B","A","Y","X"], sh: ["L","R"] },
+  generic: { face: ["B","A","Y","X"], sh: ["L","R"] },
+};
+const KEYS = { ArrowUp:4, KeyW:4, ArrowDown:5, KeyS:5, ArrowLeft:6, KeyA:6, ArrowRight:7, KeyD:7,
+  KeyZ:0, KeyJ:0, KeyX:8, KeyK:8, KeyC:1, KeyU:1, KeyV:9, KeyI:9, KeyE:10, KeyR:11, Enter:3, ShiftLeft:2, ShiftRight:2, Space:8 };
+
+const S = { gid: Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join(""), ws:null, myId:-1, hostId:-1, pc:null, ctl:null, inp:null, seat:-1, layout:"generic", rtt:-1, mask:0, seq:0, held:new Set(), padMask:0, kbMask:0, touchMask:0, gpMask:0,
+  telemetry:new Map(), lat:[], frameLat:[], inputLat:[], pending:new Map(), live:false, started:0, lastBytes:0, lastT:0, kbps:0, fps:0, frames:0, lastFrames:0, secret:"", code:"", name:"", stage:"idle", relay:null };
+window.__seat = S;
+
+function setErr(t) { $("jerr").textContent = t || ""; }
+function veil(t) { $("veil").style.display = t ? "flex" : "none"; if (t) $("veil").textContent = t; }
+
+$("code").value = (q.get("c") || "").toUpperCase();
+$("name").value = localStorage.getItem("seat.name") || "";
+S.secret = hash.get("s") || "";
+if ($("code").value) $("go").textContent = "Ask to join";
+
+$("go").onclick = () => {
+  S.code = $("code").value.trim().toUpperCase(); S.name = ($("name").value.trim() || "Player").slice(0, 20);
+  if (!/^[A-Z0-9]{4,8}$/.test(S.code)) { setErr("That invite code doesn't look right."); return; }
+  try { localStorage.setItem("seat.name", S.name); } catch {}
+  setErr(""); $("join").style.display = "none"; $("stage").style.display = "flex";
+  // Autoplay needs this gesture: prime audio now.
+  $("v").muted = false; $("v").play().catch(() => {});
+  start();
+};
+
+function relayURL() {
+  const base = q.get("relay") || location.origin;
+  return base.replace(/^http/, "ws").replace(/\/$/, "") + "/ws/" + S.code;
+}
+
+async function start() {
+  veil("Contacting your friend...");
+  if (!("RTCPeerConnection" in window)) { fail("This browser can't do live video calls. Try Chrome, Safari or Firefox."); return; }
+  let offerSdp;
+  try { offerSdp = await makeOffer(); } catch (e) { fail("Couldn't start a connection: " + e.message); return; }
+  const ws = new WebSocket(relayURL()); S.ws = ws;
+  ws.onerror = () => fail("Couldn't reach the lobby. Check your connection.");
+  ws.onclose = () => { if (!S.live && S.stage !== "failed") fail("Lost the lobby before connecting."); };
+  ws.onmessage = (ev) => {
+    let m; try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.t === "welcome") {
+      S.myId = m.id; S.hostId = m.host;
+      if (m.peers.length <= 1) { fail("Nobody is hosting this code right now. Ask your friend to open the invite again."); return; }
+      ws.send(JSON.stringify({ t: "name", name: S.name }));
+      send({ k: "rs", t: "join", v: 1, gid: S.gid, n: S.name, s: S.secret, sdp: offerSdp });
+      S.stage = "asking"; veil("Waiting for your friend to let you in...");
+      S.joinTimer = setTimeout(() => { if (S.stage === "asking") fail("Your friend didn't answer. Ask them to open the 'Invite to browser' panel."); }, 60000);
+    } else if (m.t === "leave" && m.id === S.hostId) {
+      if (!S.live) fail("Your friend left the lobby.");
+    } else if (m.t === "msg" && m.data && m.data.k === "rs") onSignal(m.from, m.data);
+  };
+}
+
+function send(data, to) { if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify({ t: "msg", data, to: to ?? S.hostId })); }
+
+async function onSignal(from, d) {
+  if (from !== S.hostId) return;
+  if (d.t === "deny") fail(d.why || "Your friend said no this time.");
+  else if (d.t === "full") fail("The table is full. Ask your friend to free a seat.");
+  else if (d.t === "answer") {
+    clearTimeout(S.joinTimer); S.stage = "connecting"; veil("Connecting video...");
+    try { await S.pc.setRemoteDescription({ type: "answer", sdp: d.sdp }); } catch (e) { fail("The connection setup failed (" + e.message + ")"); }
+    S.connectTimer = setTimeout(() => { if (!S.live) fail("Couldn't connect directly. Some networks (school, work, a few mobile carriers) block this kind of connection. Try another network or ask your friend to switch to Wi-Fi."); }, 20000);
+  } else if (d.t === "kick") fail("You were removed from the game.");
+}
+
+async function makeOffer() {
+  const pc = new RTCPeerConnection({ iceServers: ICE, bundlePolicy: "max-bundle" }); S.pc = pc;
+  const vt = pc.addTransceiver("video", { direction: "recvonly" });
+  pc.addTransceiver("audio", { direction: "recvonly" });
+  try {
+    const caps = RTCRtpReceiver.getCapabilities("video").codecs;
+    const h = caps.filter((c) => c.mimeType === "video/H264");
+    if (h.length) vt.setCodecPreferences(h);
+  } catch {}
+  for (const r of pc.getReceivers()) { try { r.playoutDelayHint = 0; } catch {} try { r.jitterBufferTarget = 0; } catch {} }
+  S.ctl = pc.createDataChannel("ctl", { ordered: true });
+  S.inp = pc.createDataChannel("in", { ordered: false, maxRetransmits: 0 });
+  S.ctl.onmessage = (e) => onCtl(e.data);
+  S.inp.onmessage = (e) => onTelemetry(e.data);
+  S.inp.onopen = () => { S.t0 = performance.now(); setInterval(pingLoop, 1000); inputLoop(); };
+  pc.ontrack = (e) => {
+    // The host does not label streams, so both tracks go into one MediaStream we own (audio would otherwise never be played).
+    const v = $("v"); if (!S.ms) { S.ms = new MediaStream(); v.srcObject = S.ms; }
+    S.ms.addTrack(e.track);
+    if (e.track.kind === "video") { v.play().catch(() => {}); watchFrames(); }
+    try { e.receiver.playoutDelayHint = 0; e.receiver.jitterBufferTarget = 0; } catch {}
+  };
+  pc.onconnectionstatechange = () => {
+    const s = pc.connectionState;
+    if (s === "connected") { S.live = true; clearTimeout(S.connectTimer); try { S.ws.close(); } catch {} veil(""); $("fs").style.display = "block"; S.stage = "live"; startStats(); }
+    if ((s === "failed" || s === "closed") && S.stage !== "failed") fail(S.live ? "The connection dropped." : "Couldn't connect directly. Some networks block this kind of connection. Try another network or Wi-Fi.");
+    if (s === "disconnected" && S.live) veil("Connection hiccup...");
+    if (s === "connected") veil("");
+  };
+  await pc.setLocalDescription(await pc.createOffer());
+  await new Promise((res) => { if (pc.iceGatheringState === "complete") return res(); const t = setTimeout(res, 2500); pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === "complete") { clearTimeout(t); res(); } }; });
+  return pc.localDescription.sdp;
+}
+
+function fail(msg) {
+  if (S.stage === "failed") return; S.stage = "failed"; S.live = false;
+  try { S.pc && S.pc.close(); } catch {} try { S.ws && S.ws.close(); } catch {}
+  veil(msg); $("hud").innerHTML = "";
+  $("veil").innerHTML = ""; const p = document.createElement("div"); p.textContent = msg; $("veil").appendChild(p);
+  const b = document.createElement("button"); b.textContent = "Try again"; b.style.marginTop = "12px"; b.style.pointerEvents = "auto"; b.onclick = () => location.reload(); $("veil").appendChild(b);
+  $("veil").style.flexDirection = "column"; $("veil").style.pointerEvents = "auto";
+}
+
+// ---------- control channel ----------
+function onCtl(txt) {
+  let m; try { m = JSON.parse(txt); } catch { return; }
+  if (m.t === "seat") { S.seat = m.seat; S.layout = LAYOUTS[m.layout] ? m.layout : "generic"; S.title = m.title || ""; buildPad(); S.hud = true; if (m.title) $("tag").textContent = m.title; renderHud(); }
+  else if (m.t === "pong") { S.rtt = performance.now() - m.ts; S.lat.push(S.rtt); if (S.lat.length > 30) S.lat.shift(); }
+  else if (m.t === "kick") fail("You were removed from the game.");
+  else if (m.t === "bye") fail(m.why || "The host ended the session.");
+  else if (m.t === "note") { S.note = m.text; renderHud(); }
+}
+function pingLoop() { if (S.ctl && S.ctl.readyState === "open") S.ctl.send(JSON.stringify({ t: "ping", ts: performance.now() })); }
+
+// ---------- video frame telemetry (spike + debug HUD) ----------
+function onTelemetry(txt) {
+  let m; try { m = JSON.parse(txt); } catch { return; }
+  if (m.t !== "f") return;
+  S.telemetry.set(m.r, { w: m.w, a: m.a }); // rtp90k -> host wall ms + last input seq it had applied
+  if (S.telemetry.size > 240) S.telemetry.delete(S.telemetry.keys().next().value);
+}
+function watchFrames() {
+  const v = $("v"); if (!v.requestVideoFrameCallback) return;
+  const cb = (now, meta) => {
+    S.frames++;
+    const tm = S.telemetry.get(meta.rtpTimestamp);
+    if (tm) {
+      const disp = performance.timeOrigin + (meta.expectedDisplayTime || now);
+      const l = disp - tm.w; if (l > -50 && l < 5000) { S.frameLat.push(l); if (S.frameLat.length > 600) S.frameLat.shift(); }
+      const t0 = S.pending.get(tm.a);
+      if (t0 !== undefined) { S.inputLat.push(disp - t0); S.pending.delete(tm.a); if (S.inputLat.length > 200) S.inputLat.shift(); }
+    }
+    v.requestVideoFrameCallback(cb);
+  };
+  v.requestVideoFrameCallback(cb);
+}
+const pct = (a, p) => { if (!a.length) return -1; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(s.length * p))]; };
+S.summary = () => ({ rttMs: pct(S.lat, .5), frameMs: { p50: pct(S.frameLat, .5), p95: pct(S.frameLat, .95), n: S.frameLat.length }, inputMs: { p50: pct(S.inputLat, .5), p95: pct(S.inputLat, .95), n: S.inputLat.length }, fps: S.fps, kbps: S.kbps, seat: S.seat, layout: S.layout, stage: S.stage });
+
+async function startStats() {
+  setInterval(async () => {
+    if (!S.pc) return;
+    const st = await S.pc.getStats(); let bytes = 0, lost = 0, recvd = 0, jb = 0, dec = 0, audio = 0, nack = 0;
+    st.forEach((r) => { if (r.type === "inbound-rtp") { bytes += r.bytesReceived; if (r.kind === "video") { lost = r.packetsLost; recvd = r.packetsReceived; jb = r.jitterBufferDelay && r.jitterBufferEmittedCount ? r.jitterBufferDelay / r.jitterBufferEmittedCount * 1000 : 0; dec = r.framesDecoded; nack = r.nackCount || 0; } else audio = r.audioLevel ?? audio; } });
+    const now = performance.now();
+    if (S.lastT) { S.kbps = Math.round((bytes - S.lastBytes) * 8 / (now - S.lastT)); S.fps = Math.round((S.frames - S.lastFrames) * 1000 / (now - S.lastT)); }
+    S.lastBytes = bytes; S.lastT = now; S.lastFrames = S.frames; S.lost = lost; S.recvd = recvd; S.jb = Math.round(jb); S.nack = nack; S.audioLevel = audio;
+    renderHud();
+  }, 1000);
+}
+function renderHud() {
+  const h = $("hud"); h.innerHTML = "";
+  const add = (t, c) => { const s = document.createElement("span"); s.textContent = t; if (c) s.className = c; h.appendChild(s); };
+  if (S.seat >= 0) add("Player " + (S.seat + 1), "seat"); else add("Watching", "spec");
+  const rtt = pct(S.lat, .5); if (rtt >= 0) add(Math.round(rtt) + " ms ping", rtt > 150 ? "warn" : "");
+  add(S.fps + " fps", S.fps && S.fps < 25 ? "warn" : ""); add((S.kbps / 1000).toFixed(1) + " Mbps");
+  if (S.recvd && S.lost / (S.lost + S.recvd) > 0.02) add("lossy link", "warn");
+  if (S.note) add(S.note, "warn");
+}
+
+// ---------- input ----------
+function combine() { return (S.kbMask | S.touchMask | S.gpMask) & 0xffff; }
+function inputLoop() {
+  let last = -1, lastSent = 0;
+  const tick = () => {
+    if (S.stage === "failed") return;
+    pollGamepad();
+    const m = combine(), now = performance.now();
+    if (S.seat >= 0 && S.inp && S.inp.readyState === "open" && (m !== last || now - lastSent > 100 || (m && now - lastSent > 33))) {
+      S.seq++; if (m !== last) S.pending.set(S.seq, performance.timeOrigin + now);
+      S.inp.send(JSON.stringify({ t: "in", q: S.seq, m }));
+      last = m; lastSent = now;
+    }
+    requestAnimationFrame(tick);
+  };
+  tick();
+}
+function pollGamepad() {
+  let m = 0; const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (const p of pads) { if (!p || !p.connected) continue;
+    const b = (i) => p.buttons[i] && p.buttons[i].pressed;
+    const map = [[0,0],[1,8],[2,1],[3,9],[4,10],[5,11],[6,12],[7,13],[8,2],[9,3],[10,14],[11,15],[12,4],[13,5],[14,6],[15,7]];
+    for (const [i, bit] of map) if (b(i)) m |= 1 << bit;
+    const ax = p.axes[0] || 0, ay = p.axes[1] || 0;
+    if (ax < -.5) m |= 1 << 6; if (ax > .5) m |= 1 << 7; if (ay < -.5) m |= 1 << 4; if (ay > .5) m |= 1 << 5;
+    break; }
+  S.gpMask = m;
+}
+addEventListener("keydown", (e) => { const b = KEYS[e.code]; if (b === undefined || e.target.tagName === "INPUT") return; S.kbMask |= 1 << b; e.preventDefault(); });
+addEventListener("keyup", (e) => { const b = KEYS[e.code]; if (b === undefined) return; S.kbMask &= ~(1 << b); e.preventDefault(); });
+addEventListener("blur", () => { S.kbMask = 0; S.touchMask = 0; });
+
+function buildPad() {
+  const pad = $("pad"); pad.innerHTML = ""; pad.classList.add("auto");
+  if (S.seat < 0) { pad.style.display = "none"; return; }
+  pad.style.display = ""; const L = LAYOUTS[S.layout];
+  const mk = (cls, lab, bit, extra) => { const d = document.createElement("div"); d.className = "pb " + (extra || ""); d.textContent = lab; d.dataset.b = bit; d.style.gridArea = cls || ""; return d; };
+  const dp = document.createElement("div"); dp.className = "grp dp";
+  [["1/2","▲",4],["2/1","◀",6],["2/3","▶",7],["3/2","▼",5]].forEach(([a,l,b]) => { const d = mk("", l, b); d.style.gridArea = a.replace("/", " / ") ; d.style.gridRow = a.split("/")[0]; d.style.gridColumn = a.split("/")[1]; dp.appendChild(d); });
+  const mid = document.createElement("div"); mid.className = "mid";
+  mid.appendChild(mk("", "SELECT", 2)); mid.appendChild(mk("", "START", 3));
+  const fc = document.createElement("div"); fc.className = "grp face";
+  const pos = { B:[3,2], A:[2,3], Y:[2,1], X:[1,2] };
+  L.face.forEach((n) => { const d = mk("", n, BUTTON_BITS[n], "fb"); d.style.gridRow = pos[n][0]; d.style.gridColumn = pos[n][1]; fc.appendChild(d); });
+  if (L.sh.length) { const sh = document.createElement("div"); sh.className = "sh"; L.sh.forEach((n) => sh.appendChild(mk("", n, BUTTON_BITS[n]))); (n => { dp.appendChild(sh); })(); }
+  pad.append(dp, mid, fc);
+  const down = new Map();
+  const refresh = () => { let m = 0; for (const el of pad.querySelectorAll(".pb")) { const on = [...down.values()].includes(el); el.classList.toggle("on", on); if (on) m |= 1 << +el.dataset.b; } S.touchMask = m; };
+  pad.onpointerdown = (e) => { const el = e.target.closest(".pb"); if (!el) return; down.set(e.pointerId, el); pad.setPointerCapture?.(e.pointerId); refresh(); navigator.vibrate?.(8); e.preventDefault(); };
+  pad.onpointermove = (e) => { if (!down.has(e.pointerId)) return; const t = document.elementFromPoint(e.clientX, e.clientY)?.closest?.(".pb"); if (t && pad.contains(t) && t !== down.get(e.pointerId)) { down.set(e.pointerId, t); refresh(); } };
+  const up = (e) => { down.delete(e.pointerId); refresh(); };
+  pad.onpointerup = up; pad.onpointercancel = up;
+  if (matchMedia("(pointer:coarse)").matches) pad.classList.remove("auto");
+}
+$("fs").onclick = () => { const e = document.documentElement; (e.requestFullscreen || e.webkitRequestFullscreen)?.call(e); };
+</script>
+</body>
+</html>
