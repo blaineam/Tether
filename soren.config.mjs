@@ -8,7 +8,7 @@ export default {
     'swift-kit': { type: 'cmd', cmd: 'swift', args: ['test'], cwd: 'swift/TetherKit', lease: 'build', description: 'TetherKit package tests', tags: ['regression'] },
     'relay-e2e': { type: 'cmd', cmd: 'sh', args: ['-c', 'scripts/build-wasm-node.sh && scripts/relay-e2e.sh'], description: 'host + guest through a local relay, for every game', tags: ['regression'] },
     'hank-web': {
-      type: 'hank', flow: 'qa/guest.flow.json', out: 'soren-artifacts/hank-web', lease: 'web', cwd: 'relay',
+      tags: ['regression'], type: 'hank', flow: 'qa/guest.flow.json', out: 'soren-artifacts/hank-web', lease: 'web', cwd: 'relay',
       description: 'the web guest client served by the relay, opened in Chrome through Hank',
       serve: { cmd: 'npx', args: ['wrangler', 'dev', '--port', '{port}', '--ip', '127.0.0.1'], cwd: 'relay', url: 'http://127.0.0.1:{port}', ready: '/api/new', readyTimeoutMs: 120000 },
     },
