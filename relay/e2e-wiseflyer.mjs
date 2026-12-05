@@ -59,8 +59,16 @@ await new Promise((resolve) => {
     if (clients.every((c) => c.race.me.dead()) || ticks > 4000) { clearInterval(iv); resolve(); }
   }, 16);
 });
-await sleep(600);  // drain
-for (const c of clients) { while (c.q.length) { const m = c.q.shift(); if (m.t === 'msg') c.race.onMessage(m.from, m.data); } c.race.tick(false); }
+// drain the relay until every peer has verified every other peer's final state (a fixed pause raced under load)
+const settled = () => clients.every((c) => [...c.race.opps].every(([id, o]) => {
+  const other = clients.find((x) => x.id === id);
+  return o.verified === true && o.game.state_hash() === other.race.me.state_hash();
+}));
+for (let i = 0; i < 200; i++) {
+  await sleep(100);
+  for (const c of clients) { while (c.q.length) { const m = c.q.shift(); if (m.t === 'msg') c.race.onMessage(m.from, m.data); } c.race.tick(false); }
+  if (i >= 5 && settled()) break;
+}
 
 let bad = 0;
 for (const c of clients) {

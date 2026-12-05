@@ -8,3 +8,6 @@ web/pkg-node/
 web/pkg/
 web/pkg-node-wiseflyer/
 web/pkg-node-tilebreak/
+soren-artifacts/
+soren-junit.xml
+soren-results.json

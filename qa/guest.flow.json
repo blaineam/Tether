@@ -1,0 +1,9 @@
+{
+  "name": "tether guest client",
+  "device": "web:chrome",
+  "steps": [
+    { "do": "open_url", "url": "${SERVE_URL}/" },
+    { "do": "wait", "ms": 2500 },
+    { "do": "screenshot", "save": "guest.png", "max": 1200 }
+  ]
+}

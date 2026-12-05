@@ -102,7 +102,12 @@ const ids = (c) => JSON.parse(c.session.game.view()).tiles.map((t) => t.id).join
     }
   };
   await Promise.all([play(A, 40), play(B, 90)]);
-  await sleep(300);
+  // the results travel through the relay: wait until both sides hold both finishes (not a fixed pause: it raced under load)
+  for (let i = 0; i < 150; i++) {
+    const x = A.session.standings(), y = B.session.standings();
+    if (x.length === 2 && y.length === 2 && x.every((r) => r.w) && y.every((r) => r.w)) break;
+    await sleep(100);
+  }
   const sa = A.session.standings(), sb = B.session.standings();
   assert(sa.length === 2 && sb.length === 2 && sa.every((r) => r.w) && sb.every((r) => r.w), 'both finish, both see both results');
   assert(sa[0].id === sb[0].id, 'both agree who won');
