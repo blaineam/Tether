@@ -25,13 +25,19 @@
   .err { color:var(--pink); min-height:1.3em; margin:6px 0; } .muted { color:var(--dim); font-size:.9rem; }
   #stage { display:none; width:100%; flex:1; min-height:0; flex-direction:column; align-items:center; gap:8px; }
   #vwrap { position:relative; width:100%; flex:1; min-height:120px; display:flex; align-items:center; justify-content:center; }
-  video { max-width:100%; max-height:100%; background:#000; border-radius:10px; image-rendering:pixelated; box-shadow:0 0 36px #2ee6ff22; }
+  /* The picture always fills the space, whatever size it arrives in (a thin link sends a small one). */
+  video { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; image-rendering:pixelated; }
+  /* CRT look, drawn here by the browser: costs no bandwidth and each guest chooses for themselves. */
+  #crt { position:absolute; display:none; pointer-events:none; z-index:1; background:repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--line, 3px) * .55), #0007 calc(var(--line, 3px) * .55), #0007 var(--line, 3px)), repeating-linear-gradient(to right, #ff000012 0 1px, #00ff0012 1px 2px, #0000ff12 2px 3px); box-shadow:inset 0 0 40px 6px #000a; }
+  #tools { display:flex; gap:8px; justify-content:center; }
+  #crtbtn { padding:4px 12px; font-size:12px; border-radius:99px; background:#ffffff1a; color:#fff; } #crtbtn.sel { background:var(--cyan); color:#001; }
   #veil { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:20px; color:var(--dim); background:#0b0820cc; border-radius:10px; pointer-events:none; }
   #hud { display:flex; gap:6px; flex-wrap:wrap; justify-content:center; align-items:center; font:700 11px ui-monospace,monospace; color:#001; }
   #hud span { padding:2px 8px; border-radius:99px; background:var(--mint); } #hud span.warn { background:var(--pink); color:#fff; } #hud span.seat { background:var(--cyan); } #hud span.spec { background:var(--violet); color:#fff; }
   #games { display:none; padding:4px 12px; font-size:12px; border-radius:99px; background:var(--violet); color:#fff; }
   body.live h1, body.live #tag { display:none; }
-  body.live { padding-top:max(44px, env(safe-area-inset-top)); }
+  body.live { padding-top:max(40px, env(safe-area-inset-top)); padding-left:2px; padding-right:2px; }
+  body.live #pad, body.live #hud { padding-left:8px; padding-right:8px; }
   :root { --u: clamp(34px, calc((100vw - 90px) / 7), 52px); --k: 1; }
   /* The pad mirrors the system's own controller: left hand (shoulders, d-pad, stick), Select/Start, right hand (shoulders, buttons, stick). */
   #pad { width:100%; max-width:640px; display:none; grid-template-columns:auto 1fr auto; align-items:end; gap:6px; padding:2px; }
@@ -71,19 +77,22 @@
   #tap button { font-size:1.1rem; padding:14px 22px; }
   /* Phones on their side: the picture takes the middle, each hand's controls sit in its own margin (never over the picture). */
   @media (orientation:landscape) and (pointer:coarse) and (max-height:520px) {
-    body, body.live { padding:max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); gap:4px; }
+    body, body.live { padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left); gap:0; }
+    body.live #pad, body.live #hud { padding:0; }
     h1, #tag, #keys { display:none; }
     #stage { position:relative; }
-    #vwrap { padding:0 min(25vw, 220px); }
+    /* The picture takes the whole height; the controls float see-through over whatever margin is left. */
+    #vwrap { min-height:0; }
+    #pad .pb, #pad .stick { opacity:.62; } #pad .pb.on, #pad .stick.on { opacity:.95; }
     #hud { position:absolute; top:2px; left:50%; transform:translateX(-50%); z-index:2; opacity:.8; white-space:nowrap; flex-wrap:nowrap; }
     :root { --u: min(40px, 10vh); }
     #pad, #pad.on { position:absolute; inset:0; max-width:none; padding:0; pointer-events:none; display:block; }
     .col { position:absolute; top:4px; bottom:6px; justify-content:space-between; pointer-events:auto; }
     .colL { left:4px; } .colR { right:4px; }
     .col .shs { flex-direction:column; }
-    .mid { position:absolute; left:50%; bottom:4px; transform:translateX(-50%); flex-direction:row; pointer-events:auto; }
+    .mid { position:absolute; right:calc(var(--u) * 1.6 + 20px); top:4px; flex-direction:row; pointer-events:auto; padding:0; }
     .mid .pb { min-height:30px; font-size:11px; }
-    #games { position:absolute; top:5px; left:calc(var(--u) * 1.6 + 24px); z-index:3; }
+    #tools { position:absolute; top:5px; left:calc(var(--u) * 1.6 + 24px); z-index:3; }
     #fs { display:none !important; }
     #paused { bottom:auto; top:48px; left:50%; right:auto; transform:translateX(-50%); width:min(46vw, 420px); font-size:.8rem; }
   }
@@ -108,9 +117,9 @@
 
 <div id="stage">
   <button id="fs" class="alt">Full screen</button>
-  <div id="vwrap"><video id="v" autoplay playsinline webkit-playsinline disablepictureinpicture disableremoteplayback></video><div id="veil">Connecting...</div><div id="tap"><button id="tapbtn">Tap to start the game</button></div><div id="paused"></div></div>
+  <div id="vwrap"><video id="v" autoplay playsinline webkit-playsinline disablepictureinpicture disableremoteplayback></video><div id="crt"></div><div id="veil">Connecting...</div><div id="tap"><button id="tapbtn">Tap to start the game</button></div><div id="paused"></div></div>
   <div id="hud"></div>
-  <button id="games">Games</button>
+  <div id="tools"><button id="games">Games</button><button id="crtbtn" aria-pressed="false">CRT</button></div>
   <div id="pad"></div>
   <p class="muted" id="keys">Arrows or WASD move, Z/X/C/V buttons, E/R shoulders, Enter start, Shift select. Gamepads work too. On systems with analog sticks, arrows and IJKL are the sticks.</p>
 </div>
@@ -252,7 +261,7 @@ async function makeOffer() {
 function fail(msg) {
   if (S.stage === "failed") return; S.stage = "failed"; S.live = false;
   try { S.pc && S.pc.close(); } catch {} try { S.ws && S.ws.close(); } catch {}
-  veil(msg); $("hud").innerHTML = ""; $("games").style.display = "none"; closeLibrary();
+  veil(msg); $("hud").innerHTML = ""; $("tools").style.display = "none"; $("crt").style.display = "none"; closeLibrary();
   $("veil").innerHTML = ""; const p = document.createElement("div"); p.textContent = msg; $("veil").appendChild(p);
   const b = document.createElement("button"); b.textContent = "Try again"; b.style.marginTop = "12px"; b.style.pointerEvents = "auto"; b.onclick = () => location.reload(); $("veil").appendChild(b);
   $("veil").style.flexDirection = "column"; $("veil").style.pointerEvents = "auto";
@@ -313,6 +322,7 @@ async function startStats() {
     const now = performance.now();
     if (S.lastT) { S.kbps = Math.round((bytes - S.lastBytes) * 8 / (now - S.lastT)); S.fps = Math.round((S.frames - S.lastFrames) * 1000 / (now - S.lastT)); }
     if (!S.frames && !$("v").videoWidth && !S.hostPaused) veil("You're in. Waiting for your friend to start the game..."); else if (S.pc.connectionState === "connected") veil("");
+    fitCrt();
     S.lastBytes = bytes; S.lastT = now; S.lastFrames = S.frames; S.lost = lost; S.recvd = recvd; S.jb = Math.round(jb); S.nack = nack; S.audioLevel = audio;
     renderHud();
   }, 1000);
@@ -448,6 +458,21 @@ function fitPad() {
   document.documentElement.style.setProperty("--k", Math.min(1.1, room / (S.faceWidth || 160), wide ? innerHeight / 420 : 2).toFixed(3));
 }
 addEventListener("resize", fitPad);
+
+// ---------- CRT look ----------
+let crtOn = false; try { crtOn = localStorage.getItem("seat.crt") === "1"; } catch {}
+// Sits exactly on the picture, one scanline per game line (never finer than the screen can show).
+function fitCrt() {
+  const v = $("v"), c = $("crt"), w = v.clientWidth, h = v.clientHeight, vw = v.videoWidth || 4, vh = v.videoHeight || 3;
+  c.style.display = crtOn && v.videoWidth ? "block" : "none";
+  $("crtbtn").classList.toggle("sel", crtOn); $("crtbtn").setAttribute("aria-pressed", crtOn);
+  const k = Math.min(w / vw, h / vh), pw = vw * k, ph = vh * k;
+  c.style.left = (w - pw) / 2 + "px"; c.style.top = (h - ph) / 2 + "px"; c.style.width = pw + "px"; c.style.height = ph + "px";
+  c.style.setProperty("--line", Math.max(3, ph / Math.min(vh, 240)) + "px");
+}
+$("crtbtn").onclick = () => { crtOn = !crtOn; try { localStorage.setItem("seat.crt", crtOn ? "1" : "0"); } catch {} fitCrt(); };
+$("v").addEventListener("resize", fitCrt);
+addEventListener("resize", () => requestAnimationFrame(fitCrt));
 
 // ---------- the shared library ----------
 function ctl(o) { if (S.ctl && S.ctl.readyState === "open") S.ctl.send(JSON.stringify(o)); }
