@@ -27,48 +27,68 @@
   #vwrap { position:relative; width:100%; flex:1; min-height:120px; display:flex; align-items:center; justify-content:center; }
   video { max-width:100%; max-height:100%; background:#000; border-radius:10px; image-rendering:pixelated; box-shadow:0 0 36px #2ee6ff22; }
   #veil { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:20px; color:var(--dim); background:#0b0820cc; border-radius:10px; pointer-events:none; }
-  #hud { display:flex; gap:6px; flex-wrap:wrap; justify-content:center; font:700 11px ui-monospace,monospace; color:#001; }
+  #hud { display:flex; gap:6px; flex-wrap:wrap; justify-content:center; align-items:center; font:700 11px ui-monospace,monospace; color:#001; }
   #hud span { padding:2px 8px; border-radius:99px; background:var(--mint); } #hud span.warn { background:var(--pink); color:#fff; } #hud span.seat { background:var(--cyan); } #hud span.spec { background:var(--violet); color:#fff; }
-  :root { --u: clamp(38px, calc((100vw - 150px) / 6), 58px); }
-  /* The pad is a grid so it always fits the width: shoulders on top, d-pad left, Select/Start between, face buttons right. */
-  #pad { width:100%; max-width:640px; display:none; grid-template-columns:auto 1fr auto; grid-template-areas:"shl . shr" "dp mid face"; align-items:end; gap:8px; padding:4px 2px; }
+  #games { display:none; padding:4px 12px; font-size:12px; border-radius:99px; background:var(--violet); color:#fff; }
+  body.live h1, body.live #tag { display:none; }
+  body.live { padding-top:max(44px, env(safe-area-inset-top)); }
+  :root { --u: clamp(34px, calc((100vw - 90px) / 7), 52px); --k: 1; }
+  /* The pad mirrors the system's own controller: left hand (shoulders, d-pad, stick), Select/Start, right hand (shoulders, buttons, stick). */
+  #pad { width:100%; max-width:640px; display:none; grid-template-columns:auto 1fr auto; align-items:end; gap:6px; padding:2px; }
   #pad.on { display:grid; }
-  .grp { position:relative; display:grid; gap:4px; }
-  .dp, .face { grid-template-columns:repeat(3,var(--u)); grid-template-rows:repeat(3,var(--u)); }
-  .dp { grid-area:dp; } .face { grid-area:face; }
-  .mid { grid-area:mid; display:flex; flex-direction:column; gap:8px; align-items:center; justify-self:center; }
-  .shl { grid-area:shl; justify-self:start; } .shr { grid-area:shr; justify-self:end; }
-  .shl .pb, .shr .pb { min-width:calc(var(--u) * 1.6); min-height:calc(var(--u) * .75); }
-  .dp .pb, .face .pb { min-width:0; min-height:0; }
+  .col { display:flex; flex-direction:column; gap:8px; align-items:center; }
+  .shs { display:flex; flex-direction:column-reverse; gap:6px; align-self:stretch; }
+  .colL .shs { align-items:flex-start; } .colR .shs { align-items:flex-end; }
+  .dp { display:grid; gap:3px; grid-template-columns:repeat(3,var(--u)); grid-template-rows:repeat(3,var(--u)); }
+  .face { position:relative; }
+  .face .pb { position:absolute; min-width:0; min-height:0; padding:0; border-radius:50%; font-size:16px; }
+  .mid .pb { font-size:11px; padding:0 6px; }
+  .mid { display:flex; flex-direction:column; gap:8px; align-items:center; justify-self:center; padding-bottom:6px; }
+  .shs .pb { min-width:calc(var(--u) * 1.6); min-height:calc(var(--u) * .7); }
   .pb { background:#ffffff1f; border:1px solid #ffffff22; border-radius:14px; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:14px; color:#fff; min-width:44px; min-height:34px; padding:0 8px; }
   .pb.on { background:var(--cyan); color:#001; box-shadow:0 0 14px var(--cyan); }
-  .pb.fb { border-radius:50%; font-size:16px; }
+  .stick { position:relative; width:calc(var(--u) * 1.9); height:calc(var(--u) * 1.9); border-radius:50%; background:#ffffff12; border:1px solid #ffffff2e; }
+  .knob { position:absolute; left:28%; top:28%; width:44%; height:44%; border-radius:50%; background:#ffffff38; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:13px; pointer-events:none; }
+  .stick.on .knob { background:var(--cyan); color:#001; }
   @media (pointer:fine) { #pad.auto { display:none !important; } }
   @media (pointer:coarse) { #keys { display:none; } }
-  #fs { position:fixed; right:10px; top:10px; z-index:5; padding:6px 10px; font-size:12px; display:none; }
+  #fs { position:fixed; right:10px; top:max(8px, env(safe-area-inset-top)); z-index:5; padding:6px 10px; font-size:12px; display:none; }
+  /* The shared library: browse together, ask for one. */
+  #lib { position:fixed; inset:0; z-index:8; display:none; flex-direction:column; gap:8px; padding:max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); background:#0b0820f5; }
+  #lib.on { display:flex; }
+  #libtop { display:flex; gap:8px; } #libtop input { margin:0; flex:1; min-width:0; }
+  #systems { display:flex; gap:6px; overflow-x:auto; touch-action:pan-x; flex:none; }
+  #systems button { padding:6px 12px; font-size:12px; white-space:nowrap; }
+  #list { flex:1; min-height:0; overflow-y:auto; touch-action:pan-y; display:grid; gap:8px; grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); align-content:start; }
+  .game { display:flex; flex-direction:column; gap:4px; padding:6px; background:var(--panel); color:#fff; font-size:12px; font-weight:600; text-align:center; border-radius:12px; }
+  .art { aspect-ratio:1; display:flex; align-items:center; justify-content:center; background:#0b0820; border-radius:8px; overflow:hidden; color:var(--dim); font-size:11px; }
+  .art img { max-width:100%; max-height:100%; }
+  .game small { color:var(--dim); font-weight:400; }
+  #asked { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); z-index:9; display:none; padding:8px 14px; border-radius:99px; background:var(--mint); color:#001; font-weight:700; font-size:13px; max-width:90vw; text-align:center; }
   /* A paused host (app switched away, pause menu, call): the picture stays, a slim bar says why. It never blocks the controls. */
   #paused { position:absolute; left:8px; right:8px; bottom:8px; z-index:3; display:none; padding:8px 12px; border-radius:12px; background:#150f36ee; border:1px solid var(--cyan); color:#fff; font-size:.9rem; text-align:center; pointer-events:none; }
   #tap { position:absolute; inset:0; z-index:4; display:none; align-items:center; justify-content:center; background:#0b0820b3; border-radius:10px; }
   #tap button { font-size:1.1rem; padding:14px 22px; }
-  /* Phones on their side: the picture takes the middle, the pad sits in the side margins (never over the picture). */
+  /* Phones on their side: the picture takes the middle, each hand's controls sit in its own margin (never over the picture). */
   @media (orientation:landscape) and (pointer:coarse) and (max-height:520px) {
-    body { padding:max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); gap:4px; }
+    body, body.live { padding:max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); gap:4px; }
     h1, #tag, #keys { display:none; }
     #stage { position:relative; }
-    #vwrap { padding:0 min(30vw, 230px); }
-    #hud { position:absolute; top:2px; left:50%; transform:translateX(-50%); z-index:2; opacity:.75; }
-    :root { --u: 50px; }
+    #vwrap { padding:0 min(25vw, 220px); }
+    #hud { position:absolute; top:2px; left:50%; transform:translateX(-50%); z-index:2; opacity:.8; white-space:nowrap; flex-wrap:nowrap; }
+    :root { --u: min(40px, 10vh); }
     #pad, #pad.on { position:absolute; inset:0; max-width:none; padding:0; pointer-events:none; display:block; }
-    #pad .grp { pointer-events:auto; position:absolute; }
-    #pad .dp { left:max(6px, env(safe-area-inset-left)); bottom:14px; }
-    #pad .face { right:max(6px, env(safe-area-inset-right)); bottom:14px; }
-    #pad .shl { left:max(6px, env(safe-area-inset-left)); top:6px; }
-    #pad .shr { right:max(6px, env(safe-area-inset-right)); top:6px; }
-    #pad .mid { position:absolute; left:max(6px, env(safe-area-inset-left)); top:58px; flex-direction:row; pointer-events:auto; }
-    #pad .mid .pb { min-height:30px; font-size:11px; }
+    .col { position:absolute; top:4px; bottom:6px; justify-content:space-between; pointer-events:auto; }
+    .colL { left:4px; } .colR { right:4px; }
+    .col .shs { flex-direction:column; }
+    .mid { position:absolute; left:50%; bottom:4px; transform:translateX(-50%); flex-direction:row; pointer-events:auto; }
+    .mid .pb { min-height:30px; font-size:11px; }
+    #games { position:absolute; top:5px; left:calc(var(--u) * 1.6 + 24px); z-index:3; }
     #fs { display:none !important; }
     #paused { bottom:auto; top:48px; left:50%; right:auto; transform:translateX(-50%); width:min(46vw, 420px); font-size:.8rem; }
   }
+  /* Full screen: keep thumbs off the very edges, where a swipe brings up the phone's bars and the browser's exit notice again. */
+  :root:fullscreen body { padding-left:max(28px, env(safe-area-inset-left)); padding-right:max(28px, env(safe-area-inset-right)); padding-bottom:max(28px, env(safe-area-inset-bottom)); }
   #pad.gp { display:none !important; }
 </style>
 </head>
@@ -88,9 +108,17 @@
   <button id="fs" class="alt">Full screen</button>
   <div id="vwrap"><video id="v" autoplay playsinline webkit-playsinline disablepictureinpicture disableremoteplayback></video><div id="veil">Connecting...</div><div id="tap"><button id="tapbtn">Tap to start the game</button></div><div id="paused"></div></div>
   <div id="hud"></div>
+  <button id="games">Games</button>
   <div id="pad"></div>
-  <p class="muted" id="keys">Arrows or WASD move, Z/X/C/V buttons, E/R shoulders, Enter start, Shift select. Gamepads work too.</p>
+  <p class="muted" id="keys">Arrows or WASD move, Z/X/C/V buttons, E/R shoulders, Enter start, Shift select. Gamepads work too. On systems with analog sticks, arrows and IJKL are the sticks.</p>
 </div>
+
+<div id="lib">
+  <div id="libtop"><input id="search" type="text" placeholder="Search your friend's games" autocomplete="off"><button id="libclose" class="alt">Back</button></div>
+  <div id="systems"></div>
+  <div id="list"></div>
+</div>
+<div id="asked"></div>
 
 <script>
 "use strict";
@@ -116,7 +144,7 @@ const KEYS = { ArrowUp:4, KeyW:4, ArrowDown:5, KeyS:5, ArrowLeft:6, KeyA:6, Arro
   KeyZ:0, KeyJ:0, KeyX:8, KeyK:8, KeyC:1, KeyU:1, KeyV:9, KeyI:9, KeyE:10, KeyR:11, Enter:3, ShiftLeft:2, ShiftRight:2, Space:8 };
 
 const S = { gid: Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join(""), ws:null, myId:-1, hostId:-1, pc:null, ctl:null, inp:null, seat:-1, layout:"generic", rtt:-1, mask:0, seq:0, held:new Set(), padMask:0, kbMask:0, touchMask:0, gpMask:0,
-  telemetry:new Map(), lat:[], frameLat:[], inputLat:[], pending:new Map(), live:false, started:0, lastBytes:0, lastT:0, kbps:0, fps:0, frames:0, lastFrames:0, secret:"", code:"", name:"", stage:"idle", relay:null };
+  ax:[0,0,0,0], kbAx:[0,0,0,0], touchAx:[0,0,0,0], gpAx:[0,0,0,0], spec:null, games:[], covers:new Map(), asking:new Set(), system:"", telemetry:new Map(), lat:[], frameLat:[], inputLat:[], pending:new Map(), live:false, started:0, lastBytes:0, lastT:0, kbps:0, fps:0, frames:0, lastFrames:0, secret:"", code:"", name:"", stage:"idle", relay:null };
 window.__seat = S;
 
 function setErr(t) { $("jerr").textContent = t || ""; }
@@ -203,7 +231,7 @@ async function makeOffer() {
   };
   pc.onconnectionstatechange = () => {
     const s = pc.connectionState;
-    if (s === "connected") { S.live = true; clearTimeout(S.connectTimer); try { S.ws.close(); } catch {} veil(""); if ($("fs")) $("fs").style.display = "block"; S.stage = "live"; startStats(); }
+    if (s === "connected") { S.live = true; clearTimeout(S.connectTimer); try { S.ws.close(); } catch {} veil(""); document.body.classList.add("live"); if ($("fs")) $("fs").style.display = "block"; S.stage = "live"; startStats(); }
     if ((s === "failed" || s === "closed") && S.stage !== "failed") fail(S.live ? (S.hostPaused ? "Your friend left Parlor for a while and the connection ended. When they are back in the game, tap Try again." : "The connection dropped.") : "Couldn't connect directly. Some networks block this kind of connection. Try another network or Wi-Fi.");
     if (s === "disconnected" && S.live) veil("Connection hiccup...");
     if (s === "connected") veil("");
@@ -216,7 +244,7 @@ async function makeOffer() {
 function fail(msg) {
   if (S.stage === "failed") return; S.stage = "failed"; S.live = false;
   try { S.pc && S.pc.close(); } catch {} try { S.ws && S.ws.close(); } catch {}
-  veil(msg); $("hud").innerHTML = "";
+  veil(msg); $("hud").innerHTML = ""; $("games").style.display = "none"; closeLibrary();
   $("veil").innerHTML = ""; const p = document.createElement("div"); p.textContent = msg; $("veil").appendChild(p);
   const b = document.createElement("button"); b.textContent = "Try again"; b.style.marginTop = "12px"; b.style.pointerEvents = "auto"; b.onclick = () => location.reload(); $("veil").appendChild(b);
   $("veil").style.flexDirection = "column"; $("veil").style.pointerEvents = "auto";
@@ -225,13 +253,22 @@ function fail(msg) {
 // ---------- control channel ----------
 function onCtl(txt) {
   let m; try { m = JSON.parse(txt); } catch { return; }
-  if (m.t === "seat") { S.seat = m.seat; S.layout = LAYOUTS[m.layout] ? m.layout : "generic"; S.title = m.title || ""; buildPad(); S.hud = true; if (m.title) $("tag").textContent = m.title; renderHud(); }
-  else if (m.t === "pong") { S.rtt = performance.now() - m.ts; S.lat.push(S.rtt); if (S.lat.length > 30) S.lat.shift(); }
+  if (m.t === "seat") { S.seat = m.seat; S.layout = LAYOUTS[m.layout] ? m.layout : "generic"; S.title = m.title || ""; S.spec = m.pad || null; $("games").style.display = m.lib ? "block" : "none"; if (!m.lib) closeLibrary(); else if ($("lib").classList.contains("on")) askLibrary(); buildPad(); S.hud = true; if (m.title) $("tag").textContent = m.title; renderHud(); }
+  else if (m.t === "pong") { S.rtt = performance.now() - m.ts; S.lat.push(S.rtt); if (S.lat.length > 30) S.lat.shift(); steadyBuffer(); }
+  else if (m.t === "lib") onLibrary(m);
+  else if (m.t === "cover") onCover(m);
+  else if (m.t === "picked") asked("Asked your friend to play " + m.title);
   else if (m.t === "kick") fail("You were removed from the game.");
   else if (m.t === "bye") fail(m.why || "The host ended the session.");
   else if (m.t === "note") { S.note = m.text; renderHud(); }
   else if (m.t === "paused") hostPaused(m.text);
   else if (m.t === "resumed") hostResumed();
+}
+// A far-away link loses and reorders packets: a little buffer rides over that instead of freezing. Close by, keep none.
+function steadyBuffer() {
+  const rtt = pct(S.lat, .5), ms = rtt > 100 ? Math.min(120, Math.round(rtt / 2)) : 0;
+  if (ms === S.buffer || !S.pc) return; S.buffer = ms;
+  for (const r of S.pc.getReceivers()) { try { r.jitterBufferTarget = ms; } catch {} try { r.playoutDelayHint = ms / 1000; } catch {} }
 }
 function pingLoop() { if (S.ctl && S.ctl.readyState === "open") S.ctl.send(JSON.stringify({ t: "ping", ts: performance.now() })); }
 
@@ -267,6 +304,7 @@ async function startStats() {
     st.forEach((r) => { if (r.type === "inbound-rtp") { bytes += r.bytesReceived; if (r.kind === "video") { lost = r.packetsLost; recvd = r.packetsReceived; jb = r.jitterBufferDelay && r.jitterBufferEmittedCount ? r.jitterBufferDelay / r.jitterBufferEmittedCount * 1000 : 0; dec = r.framesDecoded; nack = r.nackCount || 0; } else audio = r.audioLevel ?? audio; } });
     const now = performance.now();
     if (S.lastT) { S.kbps = Math.round((bytes - S.lastBytes) * 8 / (now - S.lastT)); S.fps = Math.round((S.frames - S.lastFrames) * 1000 / (now - S.lastT)); }
+    if (!S.frames && !$("v").videoWidth && !S.hostPaused) veil("You're in. Waiting for your friend to start the game..."); else if (S.pc.connectionState === "connected") veil("");
     S.lastBytes = bytes; S.lastT = now; S.lastFrames = S.frames; S.lost = lost; S.recvd = recvd; S.jb = Math.round(jb); S.nack = nack; S.audioLevel = audio;
     renderHud();
   }, 1000);
@@ -284,69 +322,180 @@ function renderHud() {
 // ---------- input ----------
 // A tap can start and end between two animation frames; the latch keeps a press alive until it has been sent once.
 function combine() { return (S.kbMask | S.touchMask | S.gpMask | (S.latch || 0)) & 0xffff; }
+// Sticks: whichever source is pushed wins, per axis.
+function axes() { return [0,1,2,3].map((i) => S.touchAx[i] || S.gpAx[i] || S.kbAx[i] || 0); }
 function inputLoop() {
-  let last = -1, lastSent = 0;
+  let last = "", lastSent = 0;
   const tick = () => {
     if (S.stage === "failed") return;
     pollGamepad();
-    const m = combine(), now = performance.now();
-    if (S.seat >= 0 && S.inp && S.inp.readyState === "open" && (m !== last || now - lastSent > 100 || (m && now - lastSent > 33))) {
-      S.seq++; if (m !== last) S.pending.set(S.seq, performance.timeOrigin + now);
-      S.inp.send(JSON.stringify({ t: "in", q: S.seq, m }));
-      last = m; lastSent = now; S.latch = 0;
+    const m = combine(), a = axes(), moved = a.some((v) => v), key = m + ":" + a, now = performance.now();
+    // Sticks move all the time: cap their updates at 30 a second so a weak uplink is not flooded.
+    const changed = key !== last && (m !== +last.split(":")[0] || now - lastSent > 33);
+    if (S.seat >= 0 && S.inp && S.inp.readyState === "open" && (changed || now - lastSent > 100 || ((m || moved) && now - lastSent > 50))) {
+      S.seq++; if (key !== last) S.pending.set(S.seq, performance.timeOrigin + now);
+      if (S.pending.size > 100) S.pending.delete(S.pending.keys().next().value);
+      S.inp.send(JSON.stringify(moved ? { t: "in", q: S.seq, m, a } : { t: "in", q: S.seq, m }));
+      last = key; lastSent = now; S.latch = 0;
     }
     requestAnimationFrame(tick);
   };
   tick();
 }
+const axis = (v) => Math.abs(v) < .15 ? 0 : Math.round(Math.max(-1, Math.min(1, v)) * 32767);
 function pollGamepad() {
-  let m = 0; const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  let m = 0, a = [0,0,0,0]; const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   for (const p of pads) { if (!p || !p.connected) continue;
     const b = (i) => p.buttons[i] && p.buttons[i].pressed;
     const map = [[0,0],[1,8],[2,1],[3,9],[4,10],[5,11],[6,12],[7,13],[8,2],[9,3],[10,14],[11,15],[12,4],[13,5],[14,6],[15,7]];
     for (const [i, bit] of map) if (b(i)) m |= 1 << bit;
     const ax = p.axes[0] || 0, ay = p.axes[1] || 0;
-    if (ax < -.5) m |= 1 << 6; if (ax > .5) m |= 1 << 7; if (ay < -.5) m |= 1 << 4; if (ay > .5) m |= 1 << 5;
+    if (S.spec && S.spec.ls) { a[0] = axis(ax); a[1] = axis(ay); }
+    else { if (ax < -.5) m |= 1 << 6; if (ax > .5) m |= 1 << 7; if (ay < -.5) m |= 1 << 4; if (ay > .5) m |= 1 << 5; }
+    if (S.spec && S.spec.rs) { a[2] = axis(p.axes[2] || 0); a[3] = axis(p.axes[3] || 0); }
     break; }
-  S.gpMask = m;
+  S.gpMask = m; S.gpAx = a;
 }
-addEventListener("keydown", (e) => { const b = KEYS[e.code]; if (b === undefined || e.target.tagName === "INPUT") return; S.kbMask |= 1 << b; e.preventDefault(); });
-addEventListener("keyup", (e) => { const b = KEYS[e.code]; if (b === undefined) return; S.kbMask &= ~(1 << b); e.preventDefault(); });
-addEventListener("blur", () => { S.kbMask = 0; S.touchMask = 0; });
+// With an analog stick, the arrows are the stick (WASD stays the d-pad); with a second one, IJKL is it.
+const STICK_KEYS = { ArrowLeft:[0,-1], ArrowRight:[0,1], ArrowUp:[1,-1], ArrowDown:[1,1], KeyJ:[2,-1], KeyL:[2,1], KeyI:[3,-1], KeyK:[3,1] };
+function stickKey(code) { const k = STICK_KEYS[code]; if (!k || !S.spec) return null; return (k[0] < 2 ? S.spec.ls : S.spec.rs) ? k : null; }
+addEventListener("keydown", (e) => { if (e.target.tagName === "INPUT") return; const st = stickKey(e.code);
+  if (st) { S.kbAx[st[0]] = st[1] * 32767; e.preventDefault(); return; }
+  const b = KEYS[e.code]; if (b === undefined) return; S.kbMask |= 1 << b; e.preventDefault(); });
+addEventListener("keyup", (e) => { if (e.target.tagName === "INPUT") return; const st = stickKey(e.code);
+  if (st) { S.kbAx[st[0]] = 0; e.preventDefault(); return; }
+  const b = KEYS[e.code]; if (b === undefined) return; S.kbMask &= ~(1 << b); e.preventDefault(); });
+function release() { S.kbMask = 0; S.touchMask = 0; S.kbAx = [0,0,0,0]; S.touchAx = [0,0,0,0]; }
+addEventListener("blur", release);
 
+// Older hosts send only a layout name: draw that with the same builder.
+function namedPad(name) {
+  const L = LAYOUTS[name], pos = { B:[0,46], A:[46,0], Y:[-46,0], X:[0,-46] }, two = { B:[-34,18], A:[34,-18] };
+  return { face: L.face.map((n) => { const p = (L.face.length === 2 ? two : pos)[n]; return { l:n, b:BUTTON_BITS[n], x:p[0], y:p[1], d: L.face.length === 2 ? 62 : 54 }; }),
+    sh: L.sh.map((n, i) => ({ l:n, b:BUTTON_BITS[n], right: i === 1, row: 0 })), select: "Select", start: "Start", ls: false, rs: false };
+}
+
+const down = new Map(), sticks = new Map();
 function buildPad() {
-  const pad = $("pad"); pad.innerHTML = ""; pad.classList.add("auto");
-  pad.classList.remove("on"); if (S.seat < 0) return;
-  pad.classList.add("on"); const L = LAYOUTS[S.layout];
-  const mk = (cls, lab, bit, extra) => { const d = document.createElement("div"); d.className = "pb " + (extra || ""); d.textContent = lab; d.dataset.b = bit; d.style.gridArea = cls || ""; return d; };
-  const dp = document.createElement("div"); dp.className = "grp dp";
-  [["1/2","▲",4],["2/1","◀",6],["2/3","▶",7],["3/2","▼",5]].forEach(([a,l,b]) => { const d = mk("", l, b); d.style.gridArea = a.replace("/", " / ") ; d.style.gridRow = a.split("/")[0]; d.style.gridColumn = a.split("/")[1]; dp.appendChild(d); });
-  const mid = document.createElement("div"); mid.className = "mid";
-  mid.appendChild(mk("", "SELECT", 2)); mid.appendChild(mk("", "START", 3));
-  const fc = document.createElement("div"); fc.className = "grp face";
-  const pos = { B:[3,2], A:[2,3], Y:[2,1], X:[1,2] };
-  L.face.forEach((n) => { const d = mk("", n, BUTTON_BITS[n], "fb"); d.style.gridRow = pos[n][0]; d.style.gridColumn = pos[n][1]; fc.appendChild(d); });
-  const shs = [];
-  if (L.sh.length) { L.sh.forEach((n, i) => { const g = document.createElement("div"); g.className = "grp " + (i === 0 ? "shl" : "shr"); g.appendChild(mk("", n, BUTTON_BITS[n])); shs.push(g); }); }
-  pad.append(...shs, dp, mid, fc);
-  const down = new Map();
-  const refresh = () => { let m = 0; for (const el of pad.querySelectorAll(".pb")) { const on = [...down.values()].includes(el); el.classList.toggle("on", on); if (on) m |= 1 << +el.dataset.b; } S.touchMask = m; S.latch = (S.latch || 0) | m; };
-  pad.onpointerdown = (e) => { const el = e.target.closest(".pb"); if (!el) return; down.set(e.pointerId, el); pad.setPointerCapture?.(e.pointerId); refresh(); navigator.vibrate?.(8); e.preventDefault(); };
-  pad.onpointermove = (e) => { if (!down.has(e.pointerId)) return; const t = document.elementFromPoint(e.clientX, e.clientY)?.closest?.(".pb"); if (t && pad.contains(t) && t !== down.get(e.pointerId)) { down.set(e.pointerId, t); refresh(); } };
-  const up = (e) => { down.delete(e.pointerId); refresh(); };
+  const pad = $("pad"); pad.innerHTML = ""; pad.classList.add("auto"); pad.classList.remove("on");
+  down.clear(); sticks.clear(); release();
+  if (S.seat < 0) return;
+  pad.classList.add("on");
+  const P = S.spec || namedPad(S.layout);
+  const el = (cls, text) => { const d = document.createElement("div"); d.className = cls; if (text !== undefined) d.textContent = text; return d; };
+  const mk = (lab, bit) => { const d = el("pb", lab); d.dataset.b = bit; return d; };
+  const left = el("col colL"), mid = el("mid"), right = el("col colR");
+  const shl = el("shs"), shr = el("shs");
+  P.sh.forEach((s) => (s.right ? shr : shl).appendChild(mk(s.l, s.b)));
+  const dp = el("dp");
+  [[1,2,"▲",4],[2,1,"◀",6],[2,3,"▶",7],[3,2,"▼",5]].forEach(([r,c,l,b]) => { const d = mk(l, b); d.style.gridRow = r; d.style.gridColumn = c; dp.appendChild(d); });
+  const face = el("face");
+  const minX = Math.min(...P.face.map((f) => f.x - f.d / 2)), maxX = Math.max(...P.face.map((f) => f.x + f.d / 2));
+  const minY = Math.min(...P.face.map((f) => f.y - f.d / 2)), maxY = Math.max(...P.face.map((f) => f.y + f.d / 2));
+  const px = (v) => "calc(" + v + "px * var(--k))";
+  face.style.width = px(maxX - minX); face.style.height = px(maxY - minY);
+  P.face.forEach((f) => { const d = mk(f.l, f.b); d.style.left = px(f.x - f.d / 2 - minX); d.style.top = px(f.y - f.d / 2 - minY); d.style.width = d.style.height = px(f.d); face.appendChild(d); });
+  const stick = (i, label) => { const d = el("stick"); d.dataset.ax = i; d.appendChild(el("knob", label || "")); return d; };
+  left.append(shl, dp); if (P.ls) left.appendChild(stick(0));
+  right.append(shr, face); if (P.rs) right.appendChild(stick(2, P.rsLabel));
+  if (P.select) mid.appendChild(mk(P.select.toUpperCase(), 2));
+  if (P.start) mid.appendChild(mk(P.start.toUpperCase(), 3));
+  pad.append(left, mid, right);
+  S.faceWidth = maxX - minX; fitPad();
+  const refresh = () => { let m = 0; for (const e of pad.querySelectorAll(".pb")) { const on = [...down.values()].includes(e); e.classList.toggle("on", on); if (on) m |= 1 << +e.dataset.b; } S.touchMask = m; S.latch = (S.latch || 0) | m; };
+  const push = (e, st) => {
+    const r = st.getBoundingClientRect(), half = r.width / 2;
+    let x = (e.clientX - r.left - half) / (half * .75), y = (e.clientY - r.top - half) / (half * .75);
+    const len = Math.hypot(x, y); if (len > 1) { x /= len; y /= len; }
+    const i = +st.dataset.ax; S.touchAx[i] = axis(x); S.touchAx[i + 1] = axis(y);
+    st.firstChild.style.transform = "translate(" + x * 60 + "%," + y * 60 + "%)"; st.classList.add("on");
+  };
+  pad.onpointerdown = (e) => {
+    const st = e.target.closest(".stick"), b = e.target.closest(".pb"); if (!st && !b) return;
+    pad.setPointerCapture?.(e.pointerId); e.preventDefault();
+    if (st) { sticks.set(e.pointerId, st); push(e, st); } else { down.set(e.pointerId, b); refresh(); navigator.vibrate?.(8); }
+  };
+  pad.onpointermove = (e) => {
+    const st = sticks.get(e.pointerId); if (st) { push(e, st); return; }
+    if (!down.has(e.pointerId)) return; const t = document.elementFromPoint(e.clientX, e.clientY)?.closest?.(".pb");
+    if (t && pad.contains(t) && t !== down.get(e.pointerId)) { down.set(e.pointerId, t); refresh(); }
+  };
+  const up = (e) => {
+    const st = sticks.get(e.pointerId);
+    if (st) { const i = +st.dataset.ax; S.touchAx[i] = S.touchAx[i + 1] = 0; st.firstChild.style.transform = ""; st.classList.remove("on"); sticks.delete(e.pointerId); return; }
+    down.delete(e.pointerId); refresh();
+  };
   pad.onpointerup = up; pad.onpointercancel = up;
   // Touch devices always get the pad (an iPad with a trackpad reports a fine pointer); only a real controller replaces it.
   if (matchMedia("(pointer:coarse)").matches || navigator.maxTouchPoints > 0) pad.classList.remove("auto");
 }
+// The face cluster shrinks to its share of a narrow or short screen.
+function fitPad() {
+  const wide = innerWidth > innerHeight && innerHeight <= 520;
+  // Portrait: what the d-pad and Select/Start leave over.
+  const u = Math.max(34, Math.min(52, (innerWidth - 90) / 7));
+  const room = wide ? Math.min(innerWidth * .24, 190) : Math.min(innerWidth, 640) - 3 * u - 122;
+  document.documentElement.style.setProperty("--k", Math.min(1.1, room / (S.faceWidth || 160), wide ? innerHeight / 420 : 2).toFixed(3));
+}
+addEventListener("resize", fitPad);
+
+// ---------- the shared library ----------
+function ctl(o) { if (S.ctl && S.ctl.readyState === "open") S.ctl.send(JSON.stringify(o)); }
+function askLibrary() { S.games = []; S.covers.clear(); S.asking.clear(); renderLibrary(); ctl({ t: "lib" }); }
+function openLibrary() { release(); $("lib").classList.add("on"); if (!S.games.length) askLibrary(); else renderLibrary(); }
+function closeLibrary() { $("lib").classList.remove("on"); }
+function onLibrary(m) {
+  m.g.forEach((g, i) => { S.games[m.o + i] = { i: m.o + i, title: g[0], system: g[1] }; });
+  if (m.o + m.g.length >= m.total) renderLibrary();
+}
+let shown = null;
+const seen = "IntersectionObserver" in window ? new IntersectionObserver((es) => { for (const e of es) e.target.dataset.seen = e.isIntersecting ? "1" : ""; nextCovers(); }) : null;
+// Covers arrive a couple at a time, only for what is on screen, so browsing never starves the video.
+function nextCovers() {
+  if (!$("lib").classList.contains("on")) return;
+  for (const c of $("list").children) {
+    if (S.asking.size >= 2) return;
+    const i = +c.dataset.i;
+    if ((c.dataset.seen || !seen) && !S.covers.has(i) && !S.asking.has(i)) { S.asking.add(i); ctl({ t: "cover", i }); }
+  }
+}
+function onCover(m) {
+  S.asking.delete(m.i); S.covers.set(m.i, m.d);
+  const art = $("list").querySelector('[data-i="' + m.i + '"] .art');
+  if (art && m.d) paint(art, m.d);
+  nextCovers();
+}
+function paint(art, d) { const img = document.createElement("img"); img.alt = ""; img.src = "data:image/jpeg;base64," + d; art.replaceChildren(img); }
+function renderLibrary() {
+  const all = S.games.filter(Boolean), find = $("search").value.trim().toLowerCase();
+  const systems = [...new Set(all.map((g) => g.system))].sort();
+  if (!systems.includes(S.system)) S.system = "";
+  $("systems").replaceChildren(...["", ...systems].map((n) => { const b = document.createElement("button"); b.textContent = n || "All"; b.className = n === S.system ? "" : "alt"; b.onclick = () => { S.system = n; renderLibrary(); }; return b; }));
+  const list = $("list"); seen?.disconnect();
+  list.replaceChildren(...all.filter((g) => (!S.system || g.system === S.system) && g.title.toLowerCase().includes(find)).map((g) => {
+    const b = document.createElement("button"); b.className = "game"; b.dataset.i = g.i;
+    const art = document.createElement("div"); art.className = "art"; art.textContent = g.system;
+    if (S.covers.get(g.i)) paint(art, S.covers.get(g.i));
+    const t = document.createElement("div"); t.textContent = g.title; const s = document.createElement("small"); s.textContent = g.system;
+    b.append(art, t, s); b.onclick = () => ctl({ t: "pick", i: g.i }); seen?.observe(b); return b;
+  }));
+  if (!list.children.length) { const p = document.createElement("p"); p.className = "muted"; p.textContent = all.length ? "No games match." : "Loading the list..."; list.appendChild(p); }
+  nextCovers();
+}
+function asked(text) { const a = $("asked"); a.textContent = text; a.style.display = "block"; clearTimeout(shown); shown = setTimeout(() => { a.style.display = "none"; }, 2600); }
+$("games").onclick = openLibrary;
+$("libclose").onclick = closeLibrary;
+$("search").oninput = renderLibrary;
+
 // Safari (iPhone especially) can refuse to start sound or video that was not started inside a tap: one big honest button fixes it.
 function needTap() { if (S.stage === "failed") return; $("tap").style.display = "flex"; }
 $("tapbtn").onclick = () => { const v = $("v"); v.muted = false; v.play().then(() => { $("tap").style.display = "none"; }).catch(needTap); try { S.ac && S.ac.resume(); } catch {} };
 $("v").addEventListener("playing", () => { $("tap").style.display = "none"; });
 // Host paused / resumed messages come on the control channel (see onCtl).
-function hostPaused(text) { S.hostPaused = true; const p = $("paused"); p.textContent = text || "Host paused."; p.style.display = "block"; S.kbMask = 0; }
+function hostPaused(text) { S.hostPaused = true; const p = $("paused"); p.textContent = text || "Host paused."; p.style.display = "block"; release(); }
 function hostResumed() { S.hostPaused = false; $("paused").style.display = "none"; const v = $("v"); if (v.paused) v.play().catch(needTap); }
 // Leaving the tab or locking the phone must not leave a button held on the host.
-document.addEventListener("visibilitychange", () => { if (document.hidden) { S.kbMask = 0; S.touchMask = 0; } else { const v = $("v"); if (S.live && v.paused) v.play().catch(needTap); } });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { release(); } else { const v = $("v"); if (S.live && v.paused) v.play().catch(needTap); } });
 addEventListener("pagehide", () => { try { S.ctl && S.ctl.readyState === "open" && S.ctl.send(JSON.stringify({ t: "bye" })); } catch {} });
 // iOS pinch-zoom gestures would move the page under the controls.
 for (const ev of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(ev, (e) => e.preventDefault());
@@ -354,7 +503,14 @@ for (const ev of ["gesturestart", "gesturechange", "gestureend"]) document.addEv
 addEventListener("gamepadconnected", () => $("pad").classList.add("gp"));
 addEventListener("gamepaddisconnected", () => { if (!(navigator.getGamepads ? [...navigator.getGamepads()].some((g) => g && g.connected) : false)) $("pad").classList.remove("gp"); });
 if (!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)) $("fs").remove();   // iPhone Safari has no page fullscreen; "Add to Home Screen" gives it
-$("fs") && ($("fs").onclick = () => { const e = document.documentElement; (e.requestFullscreen || e.webkitRequestFullscreen)?.call(e); });
+// One button, in and out: asking again while already full screen only makes the browser repeat its exit notice.
+const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+$("fs") && ($("fs").onclick = () => {
+  const e = document.documentElement;
+  if (isFull()) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
+  else (e.requestFullscreen || e.webkitRequestFullscreen)?.call(e, { navigationUI: "hide" });
+});
+for (const ev of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(ev, () => { if ($("fs")) $("fs").textContent = isFull() ? "Exit full screen" : "Full screen"; fitPad(); });
 </script>
 </body>
 </html>
