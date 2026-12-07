@@ -90,6 +90,7 @@
   /* Full screen: keep thumbs off the very edges, where a swipe brings up the phone's bars and the browser's exit notice again. */
   :root:fullscreen body { padding-left:max(28px, env(safe-area-inset-left)); padding-right:max(28px, env(safe-area-inset-right)); padding-bottom:max(28px, env(safe-area-inset-bottom)); }
   #pad.gp { display:none !important; }
+  #inapp { display:none; margin-bottom:14px; padding-bottom:6px; border-bottom:1px solid #ffffff1f; } #inapp button { width:100%; background:var(--pink); color:#fff; }
 </style>
 </head>
 <body>
@@ -97,6 +98,7 @@
 <p class="sub" id="tag">A friend invited you to play or watch their game. Free, no account, nothing to install.</p>
 
 <div id="join" class="card">
+  <div id="inapp"><button id="openapp">Open in the Parlor app</button><p class="muted">If Parlor is on this device. No app? Carry on below.</p></div>
   <label>Your name</label><input id="name" type="text" maxlength="20" autocomplete="off" placeholder="Player">
   <label>Invite code</label><input id="code" type="text" maxlength="8" autocapitalize="characters" autocomplete="off">
   <p class="err" id="jerr"></p>
@@ -154,6 +156,12 @@ $("code").value = (q.get("c") || "").toUpperCase();
 $("name").value = localStorage.getItem("seat.name") || "";
 S.secret = hash.get("s") || "";
 if ($("code").value) $("go").textContent = "Ask to join";
+
+// Same link for everyone: on an Apple phone, tablet or Mac, offer the app; the browser works without it.
+if (!window.__inParlor && /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)) {
+  $("inapp").style.display = "block";
+  $("openapp").onclick = () => { location.href = "neonparlor://seat?c=" + encodeURIComponent($("code").value.trim()) + "&s=" + encodeURIComponent(S.secret); };
+}
 
 $("go").onclick = () => {
   S.code = $("code").value.trim().toUpperCase(); S.name = ($("name").value.trim() || "Player").slice(0, 20);
@@ -376,6 +384,8 @@ function namedPad(name) {
 }
 
 const down = new Map(), sticks = new Map();
+// A tick under the thumb for each press: the app's haptic engine inside Parlor, vibration where a browser has it (not iPhone Safari).
+function buzz() { const h = window.webkit?.messageHandlers?.parlorHaptic; if (h) h.postMessage("tap"); else navigator.vibrate?.(12); }
 function buildPad() {
   const pad = $("pad"); pad.innerHTML = ""; pad.classList.add("auto"); pad.classList.remove("on");
   down.clear(); sticks.clear(); release();
@@ -413,12 +423,12 @@ function buildPad() {
   pad.onpointerdown = (e) => {
     const st = e.target.closest(".stick"), b = e.target.closest(".pb"); if (!st && !b) return;
     pad.setPointerCapture?.(e.pointerId); e.preventDefault();
-    if (st) { sticks.set(e.pointerId, st); push(e, st); } else { down.set(e.pointerId, b); refresh(); navigator.vibrate?.(8); }
+    if (st) { sticks.set(e.pointerId, st); push(e, st); buzz(); } else { down.set(e.pointerId, b); refresh(); buzz(); }
   };
   pad.onpointermove = (e) => {
     const st = sticks.get(e.pointerId); if (st) { push(e, st); return; }
     if (!down.has(e.pointerId)) return; const t = document.elementFromPoint(e.clientX, e.clientY)?.closest?.(".pb");
-    if (t && pad.contains(t) && t !== down.get(e.pointerId)) { down.set(e.pointerId, t); refresh(); }
+    if (t && pad.contains(t) && t !== down.get(e.pointerId)) { down.set(e.pointerId, t); refresh(); buzz(); }
   };
   const up = (e) => {
     const st = sticks.get(e.pointerId);
