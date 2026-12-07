@@ -29,6 +29,7 @@
   video { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; image-rendering:pixelated; }
   /* CRT look, drawn here by the browser: costs no bandwidth and each guest chooses for themselves. */
   #crt { position:absolute; display:none; pointer-events:none; z-index:1; background:repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--line, 3px) * .55), #0007 calc(var(--line, 3px) * .55), #0007 var(--line, 3px)), repeating-linear-gradient(to right, #ff000012 0 1px, #00ff0012 1px 2px, #0000ff12 2px 3px); box-shadow:inset 0 0 40px 6px #000a; }
+  #bar { display:contents; }
   #tools { display:flex; gap:8px; justify-content:center; }
   #crtbtn { padding:4px 12px; font-size:12px; border-radius:99px; background:#ffffff1a; color:#fff; } #crtbtn.sel { background:var(--cyan); color:#001; }
   #veil { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:20px; color:var(--dim); background:#0b0820cc; border-radius:10px; pointer-events:none; }
@@ -75,27 +76,31 @@
   #paused { position:absolute; left:8px; right:8px; bottom:8px; z-index:3; display:none; padding:8px 12px; border-radius:12px; background:#150f36ee; border:1px solid var(--cyan); color:#fff; font-size:.9rem; text-align:center; pointer-events:none; }
   #tap { position:absolute; inset:0; z-index:4; display:none; align-items:center; justify-content:center; background:#0b0820b3; border-radius:10px; }
   #tap button { font-size:1.1rem; padding:14px 22px; }
-  /* Phones on their side: the picture takes the middle, each hand's controls sit in its own margin (never over the picture). */
+  /* Phones on their side: a thin row for the tags and menu buttons, the picture under it, each hand's controls in its own margin. */
   @media (orientation:landscape) and (pointer:coarse) and (max-height:520px) {
     body, body.live { padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left); gap:0; }
     body.live #pad, body.live #hud { padding:0; }
     h1, #tag, #keys { display:none; }
     #stage { position:relative; }
-    /* The picture takes the whole height; the controls float see-through over whatever margin is left. */
+    /* Tags, Games, CRT, Select and Start live in the top row, so none of them ever covers the picture. */
+    #bar { display:flex; order:-1; flex:none; height:32px; width:100%; justify-content:center; align-items:center; gap:6px; padding:0 calc(var(--u) * 1.6 + 106px) 0 calc(var(--u) * 1.6 + 10px); overflow:hidden; }
     #vwrap { min-height:0; }
     #pad .pb, #pad .stick { opacity:.62; } #pad .pb.on, #pad .stick.on { opacity:.95; }
-    #hud { position:absolute; top:2px; left:50%; transform:translateX(-50%); z-index:2; opacity:.8; white-space:nowrap; flex-wrap:nowrap; }
+    #hud { min-width:0; overflow:hidden; white-space:nowrap; flex-wrap:nowrap; justify-content:flex-start; font-size:10px; gap:4px; }
+    #hud span { padding:2px 6px; }
     :root { --u: min(40px, 10vh); }
     #pad, #pad.on { position:absolute; inset:0; max-width:none; padding:0; pointer-events:none; display:block; }
     .col { position:absolute; top:4px; bottom:6px; justify-content:space-between; pointer-events:auto; }
     .colL { left:4px; } .colR { right:4px; }
     .col .shs { flex-direction:column; }
-    .mid { position:absolute; right:calc(var(--u) * 1.6 + 20px); top:4px; flex-direction:row; pointer-events:auto; padding:0; }
-    .mid .pb { min-height:30px; font-size:11px; }
-    #tools { position:absolute; top:5px; left:calc(var(--u) * 1.6 + 20px); z-index:3; flex-direction:column; align-items:flex-start; gap:6px; }
+    .mid { position:absolute; right:calc(var(--u) * 1.6 + 10px); top:2px; flex-direction:row; gap:6px; pointer-events:auto; padding:0; }
+    .mid .pb { min-height:28px; min-width:40px; font-size:10px; }
+    #tools { flex:none; gap:6px; }
+    #tools button { padding:3px 9px; font-size:11px; }
     #fs { display:none !important; }
     #paused { bottom:auto; top:48px; left:50%; right:auto; transform:translateX(-50%); width:min(46vw, 420px); font-size:.8rem; }
   }
+  @media (orientation:landscape) and (pointer:coarse) and (max-height:520px) and (max-width:760px) { #hud span.extra { display:none; } }
   /* Full screen: keep thumbs off the very edges, where a swipe brings up the phone's bars and the browser's exit notice again. */
   :root:fullscreen body { padding-left:max(28px, env(safe-area-inset-left)); padding-right:max(28px, env(safe-area-inset-right)); padding-bottom:max(28px, env(safe-area-inset-bottom)); }
   #pad.gp { display:none !important; }
@@ -118,8 +123,8 @@
 <div id="stage">
   <button id="fs" class="alt">Full screen</button>
   <div id="vwrap"><video id="v" autoplay playsinline webkit-playsinline disablepictureinpicture disableremoteplayback></video><div id="crt"></div><div id="veil">Connecting...</div><div id="tap"><button id="tapbtn">Tap to start the game</button></div><div id="paused"></div></div>
-  <div id="hud"></div>
-  <div id="tools"><button id="games">Games</button><button id="crtbtn" aria-pressed="false">CRT</button></div>
+  <div id="bar"><div id="hud"></div>
+  <div id="tools"><button id="games">Games</button><button id="crtbtn" aria-pressed="false">CRT</button></div></div>
   <div id="pad"></div>
   <p class="muted" id="keys">Arrows or WASD move, Z/X/C/V buttons, E/R shoulders, Enter start, Shift select. Gamepads work too. On systems with analog sticks, arrows and IJKL are the sticks.</p>
 </div>
@@ -332,8 +337,8 @@ function renderHud() {
   const add = (t, c) => { const s = document.createElement("span"); s.textContent = t; if (c) s.className = c; h.appendChild(s); };
   if (S.seat >= 0) add("Player " + (S.seat + 1), "seat"); else add("Watching", "spec");
   const rtt = pct(S.lat, .5); if (rtt >= 0) add(Math.round(rtt) + " ms ping", rtt > 150 ? "warn" : "");
-  add(S.fps + " fps", S.fps && S.fps < 25 ? "warn" : ""); add((S.kbps / 1000).toFixed(1) + " Mbps");
-  if (S.recvd && S.lost / (S.lost + S.recvd) > 0.02) add("lossy link", "warn");
+  add(S.fps + " fps", S.fps && S.fps < 25 ? "warn" : ""); add((S.kbps / 1000).toFixed(1) + " Mbps", "extra");
+  if (S.recvd && S.lost / (S.lost + S.recvd) > 0.02) add("lossy link", "warn extra");
   if (S.note) add(S.note, "warn");
 }
 
