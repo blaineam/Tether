@@ -18,7 +18,7 @@ $("name").value = store("parlor.name") || "Guest";
   const ua = navigator.userAgent, a = $("openlink");
   let href = "";
   if (/Android/i.test(ua)) href = `intent://${location.host}/parlor/?c=${code}#Intent;scheme=https;package=com.blainemiller.parlor;end`;
-  else if (/iPhone|iPad|iPod|Macintosh/i.test(ua)) href = `neonparlor://join?c=${code}`;
+  else if (/iPhone|iPad|iPod|Macintosh/i.test(ua)) href = `neonparlor://room?c=${code}`;
   if (!href) return;
   a.href = href;
   $("openapp").style.display = "block";
