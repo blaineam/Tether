@@ -1,6 +1,7 @@
 // Tether relay: one Durable Object per lobby code. It only forwards small JSON
 // messages between connected peers. It stores nothing, logs nothing, and the
 // room disappears when the last peer leaves (hibernating sockets cost ~0).
+import { wellKnown } from "./wellknown.js";
 
 const CODE_RE = /^[A-Z0-9]{4,8}$/;
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O/1/I/L
@@ -40,6 +41,9 @@ const tooMany = () => new Response("slow down", { status: 429, headers: { "retry
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    const wk = wellKnown(url);
+    if (wk) return wk;
 
     if (url.pathname === "/api/new") {
       if (await limited(env.RL_NEW, request)) return tooMany();

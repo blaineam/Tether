@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-itunes-app" content="app-id=6842304681">
 <title>Parlor: play Bumper Bash</title>
 <style>
   :root { --bg:#0b0820; --panel:#150f36; --cyan:#2ee6ff; --mint:#3dffb0; --pink:#ff3d99; --violet:#9a6bff; color-scheme: dark; }
@@ -23,12 +24,15 @@
   #pad { display:none; width:100%; max-width:480px; justify-content:space-between; align-items:center; user-select:none; -webkit-user-select:none; }
   .dp { display:grid; grid-template-columns:repeat(3,56px); grid-template-rows:repeat(3,56px); gap:4px; } .pb { background:#ffffff22; border-radius:12px; display:flex; align-items:center; justify-content:center; font-weight:800; }
   .pb.on { background:var(--cyan); color:#000; }
+  #openapp { display:none; margin:0 0 12px; text-align:center; } #openapp a { display:block; padding:12px 16px; border-radius:10px; background:var(--mint); color:#000; font-weight:800; text-decoration:none; }
+  #openapp .muted { margin:6px 0 0; }
   @media (pointer:coarse) { #pad { display:flex; } }
 </style>
 </head>
 <body>
 <h1>Parlor</h1>
 <p class="sub">Play Bumper Bash with friends. Free, no account.</p>
+<div id="openapp" class="card"><a id="openlink" href="#">Open in the Neon Parlor app</a><p class="muted">No app? Just join below in your browser.</p></div>
 <div id="join" class="card">
   <label class="muted">Room code</label><input id="code" type="text" maxlength="8" autocapitalize="characters" autocomplete="off">
   <label class="muted">Your name</label><input id="name" type="text" maxlength="20" autocomplete="off">

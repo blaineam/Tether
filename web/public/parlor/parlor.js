@@ -9,6 +9,20 @@ const token = crypto.randomUUID();
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
 $("code").value = (q.get("c") || "").toUpperCase();
 $("name").value = store("parlor.name") || "Guest";
+// "Open in the Neon Parlor app": Android uses an intent link (opens the app, else the Play Store; the verified
+// App Link normally opens the app straight from the invite); iPhone/iPad/Mac use the app's own scheme, since a
+// same-site https link never hands off to an app by tapping. Always optional: the web join below keeps working.
+(() => {
+  const code = (q.get("c") || "").toUpperCase();
+  if (!/^[A-Z0-9]{4,8}$/.test(code)) return;
+  const ua = navigator.userAgent, a = $("openlink");
+  let href = "";
+  if (/Android/i.test(ua)) href = `intent://${location.host}/parlor/?c=${code}#Intent;scheme=https;package=com.blainemiller.parlor;end`;
+  else if (/iPhone|iPad|iPod|Macintosh/i.test(ua)) href = `neonparlor://join?c=${code}`;
+  if (!href) return;
+  a.href = href;
+  $("openapp").style.display = "block";
+})();
 let ws, myId = null, peers = new Map(), roster = null, ready = false, guest = null, firstRoster = true, joinedLate = false;
 let masks = 0, started = false, audioCtx, audioT = 0, mySlots = [];
 

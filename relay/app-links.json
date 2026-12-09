@@ -1,0 +1,15 @@
+{
+  "_comment": "Native-app link association served by the Worker at /.well-known. Edit this file (not code) to add an app or a signing certificate. Fingerprints are SHA-256 of the signing certificate, uppercase colon-separated hex: the Play app-signing key (Play Console > App integrity) and any direct-install key.",
+  "android": [
+    {
+      "package": "com.blainemiller.parlor",
+      "sha256_cert_fingerprints": []
+    }
+  ],
+  "apple": [
+    {
+      "appIDs": ["8ZVSPZYSVF.com.blainemiller.parlor"],
+      "paths": ["/parlor/*"]
+    }
+  ]
+}

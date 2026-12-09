@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased (relay-app-links)
+
+### Added
+- Relay serves `/.well-known/assetlinks.json` and `/.well-known/apple-app-site-association` from `relay/app-links.json` so Parlor invite links (`/parlor/?c=CODE`) can open the native apps (Android App Links, Apple universal links). Parlor guest page gains an "Open in the Neon Parlor app" button (Android intent link; `neonparlor://join` on Apple). Test: `npm run test:applinks`.
+
 ## Unreleased (sec-audit-2026-12)
 
 ### Security
