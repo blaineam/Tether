@@ -55,11 +55,15 @@ function onMsg(m) {
   else if (m.t === "msg") onGame(m.from, m.data);
 }
 
+// Peer-supplied numbers reach innerHTML templates: coerce to finite integers first.
+const num = (x) => (Number.isFinite(+x) ? Math.max(-1e9, Math.min(1e9, Math.trunc(+x))) : 0);
+
 function onGame(from, d) {
+  if (!d || typeof d !== "object") return;
   if (d.k === "start" && from === hostId) startMatch(d);
   else if (d.k === "result" && match) {
     const s = (match.scores[from] ||= { score: 0, done: 0 });
-    s.score = d.total; s.done = d.index + 1; renderScores();
+    s.score = num(d.total); s.done = num(d.index) + 1; renderScores();
   }
 }
 
@@ -81,6 +85,7 @@ $("start").onclick = () => {
 
 function startMatch(d) {
   if (!wasmOk) { homeMsg("The game engine isn't loaded."); return; }
+  d = { ...d, seed: String(d.seed), sub: !!d.sub, total: Math.max(1, Math.min(50, num(d.total))) };
   match = { ...d, index: 0, streak: 0, total_score: 0, scores: {}, picked: [], t0: 0 };
   show("game"); renderRound(); renderScores();
 }

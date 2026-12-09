@@ -8,14 +8,39 @@ const MAX_PEERS = 8;
 const MAX_MSG_BYTES = 16 * 1024;
 const MAX_MSGS_PER_SEC = 40;
 
+// Cross-site WebSocket check. Native clients send no Origin header; browser pages
+// are served from this same Worker, so their Origin host equals the request host.
+// Loopback origins stay allowed for local dev. Anything else (another website
+// trying to use this relay from a visitor's browser) is refused.
+function originAllowed(request, url) {
+  const origin = request.headers.get("Origin");
+  if (!origin) return true;
+  let o;
+  try { o = new URL(origin); } catch { return true; } // "null" (sandboxed/file) carries no site identity
+  if (o.protocol !== "http:" && o.protocol !== "https:") return true;
+  if (o.host === url.host) return true;
+  return o.hostname === "localhost" || o.hostname === "127.0.0.1" || o.hostname === "[::1]";
+}
+
+// Display names: printable text only, no control/bidi-override characters, max 24.
+function cleanName(s) {
+  const t = s.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").trim();
+  return Array.from(t).slice(0, 24).join("");
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/new") {
-      const bytes = crypto.getRandomValues(new Uint8Array(5));
-      const code = Array.from(bytes, (b) => ALPHABET[b % ALPHABET.length]).join("");
-      return Response.json({ code }, { headers: { "cache-control": "no-store" } });
+      // Rejection sampling: no modulo bias in the room code.
+      let code = "";
+      while (code.length < 5) {
+        for (const b of crypto.getRandomValues(new Uint8Array(16))) {
+          if (b < 248 && code.length < 5) code += ALPHABET[b % ALPHABET.length]; // 248 = 31 * 8
+        }
+      }
+      return Response.json({ code }, { headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } });
     }
 
     const m = url.pathname.match(/^\/ws\/([A-Za-z0-9]+)$/);
@@ -25,6 +50,7 @@ export default {
       if (request.headers.get("Upgrade") !== "websocket") {
         return new Response("expected websocket", { status: 426 });
       }
+      if (!originAllowed(request, url)) return new Response("forbidden origin", { status: 403 });
       const stub = env.LOBBY.get(env.LOBBY.idFromName(code));
       return stub.fetch(request);
     }
@@ -84,7 +110,7 @@ export class Lobby {
     if (!me) return;
 
     if (msg.t === "name" && typeof msg.name === "string") {
-      me.name = msg.name.slice(0, 24);
+      me.name = cleanName(msg.name) || "Player " + (me.id + 1);
       ws.serializeAttachment(me);
       this.broadcast({ t: "rename", id: me.id, name: me.name });
       return;

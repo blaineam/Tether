@@ -113,7 +113,7 @@ function onChange(g) {
   for (const id of ['stage', 'status', 'dots']) $(id).classList.toggle('hidden', done);
   if (done) { renderFinal(v); $('mid').textContent = 'FINAL'; } else $('final').classList.add('hidden');
 }
-const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 function renderFinal(v) {
   const pin = G.game === 'pinline', tie = v.outcome === 'tiedAwaitingShootOff';
   const solo = G.solo;

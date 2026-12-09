@@ -49,7 +49,7 @@ export class Session {
     this.game = new this.Game(d.seed, d.layout, d.rules);
     this.t0 = this.now() - (d.t || 0);
     this.seq = d.seq || 0;
-    this.counts = d.counts || {};
+    this.counts = d.counts && typeof d.counts === "object" ? d.counts : {};
     this.prog = {};
     if (d.state && !this.game.restore(d.state)) this._requestSync();
     this.onChange({ type: 'start' });
@@ -138,7 +138,7 @@ export class Session {
         break;
       case 'tb-state':
         if (from !== this.hostId || !this.game) break;
-        if (this.game.restore(d.state)) { this.seq = d.seq; this.counts = d.counts || {}; this.t0 = this.now() - (d.t || 0); }
+        if (this.game.restore(d.state)) { this.seq = d.seq; this.counts = d.counts && typeof d.counts === "object" ? d.counts : {}; this.t0 = this.now() - (d.t || 0); }
         this.onChange({ type: 'resync' });
         break;
       case 'tb-prog':
@@ -149,7 +149,8 @@ export class Session {
 
   /** Race standings: finishers by time, then everyone else by tiles left, then score. */
   standings() {
-    const rows = Object.entries(this.prog).map(([id, p]) => ({ id: +id, ...p }));
+    const n = (x) => (Number.isFinite(+x) ? +x : 0); // peer-supplied: coerce before it can reach innerHTML
+    const rows = Object.entries(this.prog).map(([id, p]) => ({ id: +id, r: n(p.r), s: n(p.s), m: n(p.m), w: !!p.w, d: !!p.d, t: n(p.t) }));
     return rows.sort((a, b) => (b.w - a.w) || (a.w && b.w ? a.t - b.t : (a.r - b.r) || (b.s - a.s)));
   }
 }

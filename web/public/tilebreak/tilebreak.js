@@ -294,7 +294,7 @@ function renderSide(v) {
   const el = $("side");
   if (session.mode === "coop") {
     el.innerHTML = [...peers.values()].sort((a, b) => a.id - b.id).map((p) =>
-      `<div class="score"><span>${esc(p.name)}</span><span class="dim">${session.counts[p.id] || 0} pairs</span></div>`).join("");
+      `<div class="score"><span>${esc(p.name)}</span><span class="dim">${+session.counts[p.id] || 0} pairs</span></div>`).join("");
   } else if (session.mode === "race") {
     const rows = session.standings();
     el.innerHTML = rows.map((r, i) => `<div class="score"><span>${i + 1}. ${esc(who(r.id))}${r.id === me.id ? " (you)" : ""}</span><span class="dim">${r.w ? "cleared " + fmt(r.t) : r.r + " left · " + r.s}</span></div>`).join("");
@@ -319,7 +319,7 @@ function renderOverlay(v) {
       if (!done && !v.didDeadlock) html = null;
     }
   } else if (v.didWin || v.didDeadlock) {
-    const mates = session.mode === "coop" ? [...peers.values()].map((p) => `<div class="score"><span>${esc(p.name)}</span><span class="dim">${session.counts[p.id] || 0} pairs</span></div>`).join("") : "";
+    const mates = session.mode === "coop" ? [...peers.values()].map((p) => `<div class="score"><span>${esc(p.name)}</span><span class="dim">${+session.counts[p.id] || 0} pairs</span></div>`).join("") : "";
     html = `<h2 style="margin:0 0 6px">${v.didWin ? (session.mode === "coop" ? "Cleared together!" : "Nicely done.") : "No moves left"}</h2>
       <div class="dim">Score ${v.score} · ${fmt(session.elapsed())} · best combo ${v.bestCombo}</div><div style="margin:12px 0;text-align:left">${mates}</div>`;
     if (v.didDeadlock) html += `<button id="oRescue" class="primary">Shuffle to keep going −120</button> `;

@@ -21,9 +21,11 @@ $("joinBtn").onclick = () => {
   store("parlor.name", $("name").value);
   $("jerr").textContent = "";
   // `?relay=host` lets the page be served elsewhere (local testing) while using a given relay.
-  const relay = q.get("relay");
-  const proto = relay || location.protocol === "https:" ? "wss" : "ws";
-  ws = new WebSocket(`${proto}://${relay || location.host}/ws/${code}`);
+  // Honoured only for loopback hosts, so a crafted link cannot redirect the join to another server.
+  const rq = q.get("relay") || "";
+  const relay = /^(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/.test(rq) ? rq : "";
+  const proto = relay ? "ws" : location.protocol === "https:" ? "wss" : "ws";
+  ws = new WebSocket(`${proto}://${relay || location.host}/ws/${encodeURIComponent(code)}`);
   ws.onerror = () => { $("jerr").textContent = "Couldn't reach the room."; };
   ws.onclose = (e) => { if (!started) { if ($("lobby").style.display === "none") $("jerr").textContent = e.code === 1006 ? "That room is full or doesn't exist." : "Disconnected."; } else hud("Disconnected", true); };
   ws.onopen = () => { ws.send(JSON.stringify({ t: "name", name: $("name").value.slice(0, 20) })); $("rcode").textContent = code; };

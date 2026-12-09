@@ -55,6 +55,7 @@ final class WebSocketConnection: NSObject, TransportConnection, URLSessionWebSoc
     func start() async throws {
         let s = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil)
         let t = s.webSocketTask(with: url)
+        t.maximumMessageSize = 256 * 1024 // relay messages are <= 16 KB; refuse oversized frames
         session = s; task = t
         try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
             lock.lock(); opened = c; lock.unlock()

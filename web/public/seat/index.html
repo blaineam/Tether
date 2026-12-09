@@ -189,8 +189,11 @@ $("go").onclick = () => {
 };
 
 function relayURL() {
-  const base = q.get("relay") || location.origin;
-  return base.replace(/^http/, "ws").replace(/\/$/, "") + "/ws/" + S.code;
+  // `?relay=` is a local-testing override; honour it only for loopback so a crafted link
+  // cannot point this page (and the join request it sends) at someone else's server.
+  let base = location.origin;
+  try { const r = new URL(q.get("relay") || ""); if (["localhost", "127.0.0.1", "[::1]"].includes(r.hostname)) base = r.origin; } catch {}
+  return base.replace(/^http/, "ws").replace(/\/$/, "") + "/ws/" + encodeURIComponent(S.code);
 }
 
 async function start() {

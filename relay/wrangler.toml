@@ -14,3 +14,7 @@ class_name = "Lobby"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Lobby"]
+
+# No-logs rule: the relay never records user content or connection metadata.
+[observability]
+enabled = false

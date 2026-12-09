@@ -75,12 +75,25 @@ public actor RelayClient {
     }
 
     public static func normalize(code: String) -> String {
-        code.uppercased().filter { $0.isLetter || $0.isNumber }
+        code.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
+    }
+
+    /// Hosts where plaintext `ws://` is acceptable (local development / LAN relays).
+    /// Everything else is forced onto TLS, even if the base URL says `http`/`ws`.
+    static func allowsCleartext(host: String?) -> Bool {
+        guard let h = host?.lowercased() else { return false }
+        if h == "localhost" || h == "127.0.0.1" || h == "::1" || h.hasSuffix(".local") || h.hasSuffix(".localhost") { return true }
+        let p = h.split(separator: ".").compactMap { Int($0) }
+        if p.count == 4 {
+            return p[0] == 10 || (p[0] == 192 && p[1] == 168) || (p[0] == 172 && (16...31).contains(p[1]))
+        }
+        return false
     }
 
     func wsURL(code: String) throws -> URL {
         guard var c = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else { throw TetherError.badURL }
-        c.scheme = (c.scheme == "http" || c.scheme == "ws") ? "ws" : "wss"
+        let wantsPlain = c.scheme == "http" || c.scheme == "ws"
+        c.scheme = (wantsPlain && Self.allowsCleartext(host: c.host)) ? "ws" : "wss"
         c.path = "/ws/\(code)"
         guard let u = c.url else { throw TetherError.badURL }
         return u
