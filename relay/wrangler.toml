@@ -18,3 +18,19 @@ new_sqlite_classes = ["Lobby"]
 # No-logs rule: the relay never records user content or connection metadata.
 [observability]
 enabled = false
+
+# Per-IP rate limits (Workers Rate Limiting binding). Room codes are the only credential,
+# so cap code minting and connection attempts per client IP.
+[[ratelimits]]
+name = "RL_NEW"
+namespace_id = "7101"
+  [ratelimits.simple]
+  limit = 20
+  period = 60
+
+[[ratelimits]]
+name = "RL_WS"
+namespace_id = "7102"
+  [ratelimits.simple]
+  limit = 60
+  period = 60

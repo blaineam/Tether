@@ -28,11 +28,21 @@ function cleanName(s) {
   return Array.from(t).slice(0, 24).join("");
 }
 
+// Per-IP rate limit through the Workers Rate Limiting binding (counters live in
+// Cloudflare, the Worker stores and logs nothing). Absent binding (dev/test) = no limit.
+async function limited(binding, request) {
+  if (!binding) return false;
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  try { return !(await binding.limit({ key: ip })).success; } catch { return false; }
+}
+const tooMany = () => new Response("slow down", { status: 429, headers: { "retry-after": "60", "cache-control": "no-store" } });
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/new") {
+      if (await limited(env.RL_NEW, request)) return tooMany();
       // Rejection sampling: no modulo bias in the room code.
       let code = "";
       while (code.length < 5) {
@@ -51,6 +61,7 @@ export default {
         return new Response("expected websocket", { status: 426 });
       }
       if (!originAllowed(request, url)) return new Response("forbidden origin", { status: 403 });
+      if (await limited(env.RL_WS, request)) return tooMany();
       const stub = env.LOBBY.get(env.LOBBY.idFromName(code));
       return stub.fetch(request);
     }
