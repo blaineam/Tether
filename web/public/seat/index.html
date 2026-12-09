@@ -104,6 +104,21 @@
   /* Full screen: keep thumbs off the very edges, where a swipe brings up the phone's bars and the browser's exit notice again. */
   :root:fullscreen body { padding-left:max(28px, env(safe-area-inset-left)); padding-right:max(28px, env(safe-area-inset-right)); padding-bottom:max(28px, env(safe-area-inset-bottom)); }
   #pad.gp { display:none !important; }
+  /* Era-accurate pad: the system's own skin (shell colour, button shapes, labels) drawn as SVG from skins.json; see the "skin pad" script below. */
+  #pad.skin { display:block; width:100%; padding:0; position:relative; flex:none; touch-action:none; }
+  body.live #pad.skin { padding:0; }
+  #pad.skin svg { display:block; touch-action:none; overflow:visible; }
+  body.skinp { transition:background .25s; }
+  body.skinp #stage, body.skinl #stage { background:none; }
+  body.skinp #hud span.seat { background:#ffffffd9; }
+  body.skinp #crtbtn, body.skinp #hapbtn { background:#0000006b; } body.skinp #crtbtn.sel, body.skinp #hapbtn.sel { background:var(--cyan); }
+  @media (orientation:landscape) and (pointer:coarse) and (max-height:520px) {
+    #bar { display:flex; order:-1; flex:none; height:32px; width:100%; justify-content:center; align-items:center; gap:6px; overflow:hidden; }
+    #pad.skin, #pad.skin.on { position:absolute; left:0; right:0; top:32px; bottom:0; pointer-events:none; z-index:3; }
+    #pad.skin svg { width:100%; height:100%; }
+  }
+  #hapbtn { padding:4px 12px; font-size:12px; border-radius:99px; background:#ffffff1a; color:#fff; display:none; } #hapbtn.sel { background:var(--cyan); color:#001; }
+  #hapbtn[disabled] { opacity:.5; }
   #inapp { display:none; margin-bottom:14px; padding-bottom:6px; border-bottom:1px solid #ffffff1f; } #inapp button { width:100%; background:var(--pink); color:#fff; }
 </style>
 </head>
@@ -124,7 +139,7 @@
   <button id="fs" class="alt">Full screen</button>
   <div id="vwrap"><video id="v" autoplay playsinline webkit-playsinline disablepictureinpicture disableremoteplayback></video><div id="crt"></div><div id="veil">Connecting...</div><div id="tap"><button id="tapbtn">Tap to start the game</button></div><div id="paused"></div></div>
   <div id="bar"><div id="hud"></div>
-  <div id="tools"><button id="games">Games</button><button id="crtbtn" aria-pressed="false">CRT</button></div></div>
+  <div id="tools"><button id="games">Games</button><button id="crtbtn" aria-pressed="false">CRT</button><button id="hapbtn" aria-pressed="true">Haptics</button></div></div>
   <div id="pad"></div>
   <p class="muted" id="keys">Arrows or WASD move, Z/X/C/V buttons, E/R shoulders, Enter start, Shift select. Gamepads work too. On systems with analog sticks, arrows and IJKL are the sticks.</p>
 </div>
@@ -143,7 +158,7 @@ const q = new URLSearchParams(location.search);
 const hash = new URLSearchParams(location.hash.slice(1));
 const ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
 const FPS_HINT = 60;
-const BUTTON_BITS = { B:0, Y:1, SELECT:2, START:3, UP:4, DOWN:5, LEFT:6, RIGHT:7, A:8, X:9, L:10, R:11, L2:12, R2:13 };
+const BUTTON_BITS = { B:0, Y:1, SELECT:2, START:3, UP:4, DOWN:5, LEFT:6, RIGHT:7, A:8, X:9, L:10, R:11, L2:12, R2:13, L3:14, R3:15 };
 // Per-system layouts: which face/shoulder buttons exist. The host sends one name in the seat message.
 const LAYOUTS = {
   nes:     { face: ["B","A"], sh: [] },
@@ -256,7 +271,7 @@ async function makeOffer() {
   };
   pc.onconnectionstatechange = () => {
     const s = pc.connectionState;
-    if (s === "connected") { S.live = true; clearTimeout(S.connectTimer); try { S.ws.close(); } catch {} veil(""); document.body.classList.add("live"); if ($("fs")) $("fs").style.display = "block"; S.stage = "live"; startStats(); }
+    if (s === "connected") { S.live = true; clearTimeout(S.connectTimer); try { S.ws.close(); } catch {} veil(""); document.body.classList.add("live"); if ($("fs")) $("fs").style.display = "block"; S.stage = "live"; startStats(); watchStall(); }
     if ((s === "failed" || s === "closed") && S.stage !== "failed") fail(S.live ? (S.hostPaused ? "Your friend left Parlor for a while and the connection ended. When they are back in the game, tap Try again." : "The connection dropped.") : "Couldn't connect directly. Some networks block this kind of connection. Try another network or Wi-Fi.");
     if (s === "disconnected" && S.live) veil("Connection hiccup...");
     if (s === "connected") veil("");
@@ -278,7 +293,7 @@ function fail(msg) {
 // ---------- control channel ----------
 function onCtl(txt) {
   let m; try { m = JSON.parse(txt); } catch { return; }
-  if (m.t === "seat") { S.seat = m.seat; S.layout = LAYOUTS[m.layout] ? m.layout : "generic"; S.title = m.title || ""; S.spec = m.pad || null; $("games").style.display = m.lib ? "block" : "none"; if (!m.lib) closeLibrary(); else if ($("lib").classList.contains("on")) askLibrary(); buildPad(); S.hud = true; if (m.title) $("tag").textContent = m.title; renderHud(); }
+  if (m.t === "seat") { S.msg = m; S.seat = m.seat; S.layout = LAYOUTS[m.layout] ? m.layout : "generic"; S.title = m.title || ""; S.spec = m.pad || null; $("games").style.display = m.lib ? "block" : "none"; if (!m.lib) closeLibrary(); else if ($("lib").classList.contains("on")) askLibrary(); buildPad(); S.hud = true; if (m.title) $("tag").textContent = m.title; renderHud(); }
   else if (m.t === "pong") { S.rtt = performance.now() - m.ts; S.lat.push(S.rtt); if (S.lat.length > 30) S.lat.shift(); steadyBuffer(); }
   else if (m.t === "lib") onLibrary(m);
   else if (m.t === "cover") onCover(m);
@@ -307,7 +322,7 @@ function onTelemetry(txt) {
 function watchFrames() {
   const v = $("v"); if (!v.requestVideoFrameCallback) return;
   const cb = (now, meta) => {
-    S.frames++;
+    S.frames++; S.rvfc = true;
     const tm = S.telemetry.get(meta.rtpTimestamp);
     if (tm) {
       const disp = performance.timeOrigin + (meta.expectedDisplayTime || now);
@@ -328,12 +343,47 @@ async function startStats() {
     const st = await S.pc.getStats(); let bytes = 0, lost = 0, recvd = 0, jb = 0, dec = 0, audio = 0, nack = 0;
     st.forEach((r) => { if (r.type === "inbound-rtp") { bytes += r.bytesReceived; if (r.kind === "video") { lost = r.packetsLost; recvd = r.packetsReceived; jb = r.jitterBufferDelay && r.jitterBufferEmittedCount ? r.jitterBufferDelay / r.jitterBufferEmittedCount * 1000 : 0; dec = r.framesDecoded; nack = r.nackCount || 0; } else audio = r.audioLevel ?? audio; } });
     const now = performance.now();
-    if (S.lastT) { S.kbps = Math.round((bytes - S.lastBytes) * 8 / (now - S.lastT)); S.fps = Math.round((S.frames - S.lastFrames) * 1000 / (now - S.lastT)); }
+    if (S.lastT) { S.kbps = Math.round((bytes - S.lastBytes) * 8 / (now - S.lastT)); S.fps = Math.round((shownFrames() - S.lastFrames) * 1000 / (now - S.lastT)); }
     if (!S.frames && !$("v").videoWidth && !S.hostPaused) veil("You're in. Waiting for your friend to start the game..."); else if (S.pc.connectionState === "connected") veil("");
     fitCrt();
-    S.lastBytes = bytes; S.lastT = now; S.lastFrames = S.frames; S.lost = lost; S.recvd = recvd; S.jb = Math.round(jb); S.nack = nack; S.audioLevel = audio;
+    S.lastBytes = bytes; S.lastT = now; S.lastFrames = shownFrames(); S.lost = lost; S.recvd = recvd; S.jb = Math.round(jb); S.nack = nack; S.audioLevel = audio;
     renderHud();
   }, 1000);
+}
+// ---------- stall watchdog ----------
+// A picture can stop while the connection stays up (a lost keyframe, a decoder that waits for one, a host whose picture has been still
+// for a while). If no frame has been shown for STALL_MS while connected, ask the host for a fresh keyframe over the control channel
+// (older hosts ignore the message; the browser's own PLI still goes out), give the jitter buffer some room, and keep asking with a
+// back-off until frames flow again. `stallStep` is the whole decision, kept pure so it can be tested without a connection.
+const STALL_MS = 700;
+function stallStep(st, now, count, active) {
+  if (!active || count !== st.count) {
+    const recovered = active && st.stalled; st.count = count; st.at = now; st.stalled = false; st.tries = 0; st.asked = 0;
+    return recovered ? "recovered" : "ok";
+  }
+  if (now - st.at < STALL_MS) return "ok";
+  const first = !st.stalled; st.stalled = true;
+  const gap = Math.min(2000, 500 * 2 ** Math.min(st.tries, 2));
+  if (now - st.asked < gap) return first ? "relax" : "ok";
+  st.asked = now; st.tries++;
+  return first ? "ask+relax" : "ask";
+}
+const stall = { count: -1, at: 0, stalled: false, tries: 0, asked: 0 };
+function shownFrames() {
+  const v = $("v"); if (S.rvfc) return S.frames;
+  const q = v.getVideoPlaybackQuality && v.getVideoPlaybackQuality(); return q ? q.totalVideoFrames : v.currentTime;
+}
+function watchStall() {
+  if (S.watchTimer) return;
+  S.watchTimer = setInterval(() => {
+    const now = performance.now(), v = $("v");
+    const active = S.live && S.stage === "live" && !document.hidden && !S.hostPaused && (S.frames > 0 || v.videoWidth > 0);
+    const act = stallStep(stall, now, shownFrames(), active);
+    if (act === "ok") return;
+    if (act === "recovered") { S.stalled = false; S.buffer = undefined; steadyBuffer(); renderHud(); return; }
+    if (act.includes("relax")) { S.stalled = true; for (const r of S.pc ? S.pc.getReceivers() : []) { try { r.jitterBufferTarget = 150; } catch {} try { r.playoutDelayHint = .15; } catch {} } renderHud(); }
+    if (act.includes("ask")) { ctl({ t: "key", why: "stall", ms: Math.round(now - stall.at) }); if (v.paused) v.play().catch(needTap); }
+  }, 250);
 }
 function renderHud() {
   const h = $("hud"); h.innerHTML = "";
@@ -342,6 +392,7 @@ function renderHud() {
   const rtt = pct(S.lat, .5); if (rtt >= 0) add(Math.round(rtt) + " ms ping", rtt > 150 ? "warn" : "");
   add(S.fps + " fps", S.fps && S.fps < 25 ? "warn" : ""); add((S.kbps / 1000).toFixed(1) + " Mbps", "extra");
   if (S.recvd && S.lost / (S.lost + S.recvd) > 0.02) add("lossy link", "warn extra");
+  if (S.stalled) add("picture stalled, asking for a new frame", "warn");
   if (S.note) add(S.note, "warn");
 }
 
@@ -391,7 +442,7 @@ addEventListener("keydown", (e) => { if (e.target.tagName === "INPUT") return; c
 addEventListener("keyup", (e) => { if (e.target.tagName === "INPUT") return; const st = stickKey(e.code);
   if (st) { S.kbAx[st[0]] = 0; e.preventDefault(); return; }
   const b = KEYS[e.code]; if (b === undefined) return; S.kbMask &= ~(1 << b); e.preventDefault(); });
-function release() { S.kbMask = 0; S.touchMask = 0; S.kbAx = [0,0,0,0]; S.touchAx = [0,0,0,0]; }
+function release() { S.kbMask = 0; S.touchMask = 0; S.kbAx = [0,0,0,0]; S.touchAx = [0,0,0,0]; try { skinReleaseAll(); } catch {} }
 addEventListener("blur", release);
 
 // Older hosts send only a layout name: draw that with the same builder.
@@ -403,12 +454,39 @@ function namedPad(name) {
 
 const down = new Map(), sticks = new Map();
 // A tick under the thumb for each press: the app's haptic engine inside Parlor, vibration where a browser has it (not iPhone Safari).
-function buzz() { const h = window.webkit?.messageHandlers?.parlorHaptic; if (h) h.postMessage("tap"); else navigator.vibrate?.(12); }
+// Off if the guest turned it off on this device, or if Parlor's own Haptics setting is off (the app tells the page, and refuses the tick anyway).
+const parlorHaptic = () => window.webkit?.messageHandlers?.parlorHaptic;
+let hapticsPref = null; try { const v = localStorage.getItem("seat.haptics"); if (v !== null) hapticsPref = v === "1"; } catch {}
+const hapticsOn = () => window.__parlorHaptics !== false && (hapticsPref === null ? true : hapticsPref);
+function buzz() { if (!hapticsOn()) return; const h = parlorHaptic(); if (h) h.postMessage("tap"); else navigator.vibrate?.(12); }
+function syncHaptics() {
+  const b = $("hapbtn"), can = !!(parlorHaptic() || navigator.vibrate), app = window.__parlorHaptics === false;
+  b.style.display = can ? "inline-block" : "none"; b.disabled = app;
+  b.textContent = app ? "Haptics off in Parlor" : hapticsOn() ? "Haptics on" : "Haptics off";
+  b.classList.toggle("sel", hapticsOn()); b.setAttribute("aria-pressed", hapticsOn());
+}
+$("hapbtn").onclick = () => { hapticsPref = !hapticsOn(); try { localStorage.setItem("seat.haptics", hapticsPref ? "1" : "0"); } catch {} syncHaptics(); if (hapticsPref) buzz(); };
+syncHaptics();
 function buildPad() {
-  const pad = $("pad"); pad.innerHTML = ""; pad.classList.add("auto"); pad.classList.remove("on");
+  const pad = $("pad"); pad.innerHTML = ""; pad.classList.add("auto"); pad.classList.remove("on", "skin");
   down.clear(); sticks.clear(); release();
+  S.skinOn = false; S.skinWanted = null; document.body.classList.remove("skinp", "skinl"); document.body.style.background = "";
   if (S.seat < 0) return;
-  pad.classList.add("on");
+  // This system's own controller (from skins.json); anything the file does not cover keeps the generic pad below.
+  const key = skinFor(S.msg || {});
+  if (key) {
+    S.skinWanted = key;
+    loadSkins().then((db) => {
+      if (S.skinWanted !== key || S.seat < 0) return;
+      if (db && db[key] && buildSkinPad(db, key)) { S.skinOn = true; if (matchMedia("(pointer:coarse)").matches || navigator.maxTouchPoints > 0) pad.classList.remove("auto"); }
+      else buildGenericPad();
+    });
+    return;
+  }
+  buildGenericPad();
+}
+function buildGenericPad() {
+  const pad = $("pad"); pad.innerHTML = ""; pad.classList.add("auto", "on");
   const P = S.spec || namedPad(S.layout);
   const el = (cls, text) => { const d = document.createElement("div"); d.className = cls; if (text !== undefined) d.textContent = text; return d; };
   const mk = (lab, bit) => { const d = el("pb", lab); d.dataset.b = bit; return d; };
@@ -466,6 +544,306 @@ function fitPad() {
   document.documentElement.style.setProperty("--k", Math.min(1.1, room / (S.faceWidth || 160), wide ? innerHeight / 420 : 2).toFixed(3));
 }
 addEventListener("resize", fitPad);
+
+// ---------- skin pad: each system's own controller, drawn from skins.json ----------
+// skins.json is generated from the Parlor app's Classic skins (scripts/export-seat-skins.sh), the same data its iOS and Android
+// touch controls draw, so this pad has each system's button set, shapes, colours and labels. Plain shapes only: no logos.
+const SKIN_OF = { nes:"nes", gb:"gb", gbc:"gbc", sms:"sms", gg:"gg", sg1000:"sg1000", genesis:"genesis6", snes:"snes", gba:"gba", pce:"pce", supergrafx:"supergrafx",
+  n64:"n64", psx:"psx", psp:"psp", nds:"nds", lynx:"lynx", jaguar:"jaguar", atari2600:"atari2600", atari800:"atari800", atari5200:"atari5200", atari7800:"atari7800",
+  ngpc:"ngpc", wswan:"wswan", vb:"vb", pokemini:"pokemini", chip8:"chip8", uzebox:"uzebox", flash:"flash" };
+// A host that predates `sys` sends only a layout name (derived from its core): the closest system for each.
+const SKIN_OF_LAYOUT = { nes:"nes", gb:"gb", sms:"sms", genesis:"genesis6", snes:"snes", gba:"gba", pce:"pce" };
+const SVGNS = "http://www.w3.org/2000/svg";
+function sv(tag, attrs, parent) { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+let skinDB = null, skinLoad = null;
+function loadSkins() {
+  if (!skinLoad) skinLoad = fetch("skins.json", { credentials: "omit" }).then((r) => r.ok ? r.json() : Promise.reject(new Error("skins " + r.status))).then((j) => { skinDB = j.skins; return skinDB; }).catch(() => { skinLoad = null; return null; });
+  return skinLoad;
+}
+// Which skin a seat message asks for (null = the generic pad).
+function skinFor(m) {
+  const key = (m.sys && SKIN_OF[m.sys]) || (!m.sys && SKIN_OF_LAYOUT[m.layout]) || null;
+  return key;
+}
+const skinLandscape = () => matchMedia("(orientation:landscape) and (pointer:coarse) and (max-height:520px)").matches;
+const hexAlpha = (h) => h;   // SVG takes #RRGGBBAA directly
+
+// Geometry for the current window: the scale, and each control's rectangle in pixels (what hit testing and drawing both use).
+function skinGeometry(db, mode, W, H) {
+  const L = db[mode], bottomTop = Math.min(...L.ctl.map((c) => c.r[1]), ...L.decor.filter((d) => d.an[1] === "bottom").map((d) => d.r[1]));
+  let s, svgH = H;
+  if (mode === "p") {
+    const padH0 = L.h - bottomTop;
+    s = Math.max(.6, Math.min(W / L.w, (innerHeight * .5) / padH0, 1.6));
+    svgH = Math.ceil(padH0 * s + 6);
+  } else s = Math.max(.7, Math.min(H / L.h, W / L.w, 1.7));
+  const at = (c) => {
+    const [x, y, w, h] = c.r, an = c.an || ["center", "bottom"];
+    const ox = an[0] === "leading" ? 0 : an[0] === "trailing" ? W - L.w * s : (W - L.w * s) / 2;
+    const oy = an[1] === "top" ? 0 : an[1] === "bottom" ? svgH - L.h * s : (svgH - L.h * s) / 2;
+    return { x: ox + x * s, y: oy + y * s, w: w * s, h: h * s };
+  };
+  return { L, s, W, H: svgH, at };
+}
+
+function roundPoly(pts, k) {
+  let d = "";
+  pts.forEach((p, i) => {
+    const a = pts[(i + pts.length - 1) % pts.length], b = pts[(i + 1) % pts.length];
+    const la = Math.hypot(a[0] - p[0], a[1] - p[1]) || 1, lb = Math.hypot(b[0] - p[0], b[1] - p[1]) || 1;
+    const ka = Math.min(k / la, .5), kb = Math.min(k / lb, .5);
+    const p1 = [p[0] + (a[0] - p[0]) * ka, p[1] + (a[1] - p[1]) * ka], p2 = [p[0] + (b[0] - p[0]) * kb, p[1] + (b[1] - p[1]) * kb];
+    d += (i ? "L" : "M") + p1[0].toFixed(2) + " " + p1[1].toFixed(2) + "Q" + p[0].toFixed(2) + " " + p[1].toFixed(2) + " " + p2[0].toFixed(2) + " " + p2[1].toFixed(2);
+  });
+  return d + "Z";
+}
+function triPath(cx, cy, dx, dy, k) {
+  const p = [[cx + dx * k, cy + dy * k], [cx - dx * k * .5 + dy * k * .8, cy - dy * k * .5 + dx * k * .8], [cx - dx * k * .5 - dy * k * .8, cy - dy * k * .5 - dx * k * .8]];
+  return "M" + p.map((q) => q[0].toFixed(2) + " " + q[1].toFixed(2)).join("L") + "Z";
+}
+const DIRS = [["up", 0, -1], ["down", 0, 1], ["left", -1, 0], ["right", 1, 0]];
+
+let skinUid = 0;
+// Draws the whole pad into `svg` and returns what is needed to light controls up.
+function drawSkin(svg, geo, portrait) {
+  const { L, s } = geo, uid = "k" + (++skinUid), parts = [];
+  const defs = sv("defs", {}, svg);
+  const grad = (id, stops, vertical = true) => { const g = sv("linearGradient", { id: uid + id, x1: 0, y1: 0, x2: vertical ? 0 : 1, y2: vertical ? 1 : 0 }, defs); stops.forEach(([o, c, a]) => sv("stop", { offset: o, "stop-color": c, "stop-opacity": a }, g)); return "url(#" + uid + id + ")"; };
+  const gloss = {}; for (const a of [9, 10, 12, 20, 22]) gloss[a] = grad("g" + a, [[0, "#fff", a / 100], [.5, "#fff", 0], [1, "#000", a / 100]]);
+  const dish = grad("dish", [[0, "#fff", .1], [.5, "#fff", 0], [1, "#fff", 0]]);
+  const hubG = grad("hub", [[0, "#000", .22], [1, "#fff", .14]]), dishG = grad("dishk", [[0, "#000", .25], [1, "#fff", .08]]);
+  const root = sv("g", { opacity: portrait ? .96 : .86 }, svg);
+  const shapeAt = (shape, f, attrs, parent) => {
+    if (shape === "circle") return sv("ellipse", { cx: f.x + f.w / 2, cy: f.y + f.h / 2, rx: f.w / 2, ry: f.h / 2, ...attrs }, parent);
+    const r = shape === "capsule" ? Math.min(f.w, f.h) / 2 : shape === "roundRect" ? Math.min(f.w, f.h) * .22 : 0;
+    return sv("rect", { x: f.x, y: f.y, width: f.w, height: f.h, rx: r, ry: r, ...attrs }, parent);
+  };
+  // A moulded piece of plastic: soft shadow, the colour, light from above, an edge.
+  const mould = (g, mk, fill, stroke, gl, drop) => {
+    if (drop > 0) { mk({ fill: "#000", opacity: .42, transform: "translate(0 " + drop + ")" }, g); mk({ fill: "#000", opacity: .18, transform: "translate(0 " + drop * 1.7 + ")" }, g); }
+    const base = mk({ fill }, g); mk({ fill: gloss[gl], "pointer-events": "none" }, g);
+    if (stroke) mk({ fill: "none", stroke, "stroke-width": 1.5 }, g);
+    return base;
+  };
+  const text = (g, label, cx, cy, size, color, weight = 600) => { const t = sv("text", { x: cx, y: cy, dy: ".35em", "text-anchor": "middle", "font-size": size, "font-weight": weight, fill: color, "font-family": "-apple-system,system-ui,Segoe UI,Roboto,sans-serif", "pointer-events": "none" }, g); t.textContent = label; return t; };
+  const symbol = (g, label, f, color) => {
+    const k = Math.min(f.w, f.h) * .22, cx = f.x + f.w / 2, cy = f.y + f.h / 2, w = Math.max(2, Math.min(f.w, f.h) * .055);
+    const a = { fill: "none", stroke: color, "stroke-width": w, "stroke-linecap": "round", "stroke-linejoin": "round", "pointer-events": "none" };
+    if (label === "△") sv("path", { d: `M${cx} ${cy - k * 1.12}L${cx + k * 1.1} ${cy + k * .78}L${cx - k * 1.1} ${cy + k * .78}Z`, ...a }, g);
+    else if (label === "○") sv("circle", { cx, cy, r: k, ...a }, g);
+    else if (label === "□") sv("rect", { x: cx - k * .88, y: cy - k * .88, width: k * 1.76, height: k * 1.76, ...a }, g);
+    else if (label === "✕") sv("path", { d: `M${cx - k * .86} ${cy - k * .86}L${cx + k * .86} ${cy + k * .86}M${cx + k * .86} ${cy - k * .86}L${cx - k * .86} ${cy + k * .86}`, ...a }, g);
+    else return false;
+    return true;
+  };
+  const caption = (g, c, f) => {
+    if (!c.cap || !portrait) return;
+    const big = Math.min(f.w, f.h) > 80 * s, size = (c.cap.length <= 2 ? (big ? 17 : 15) : 10) * Math.max(.85, s);
+    text(g, c.cap, f.x + f.w / 2, f.y + f.h + size * .8 + (c.cap.length <= 2 ? 4 : 3), size, c.capc || c.text, 800).setAttribute("letter-spacing", ".4");
+  };
+
+  // The shell's plates, grooves and slots, behind everything.
+  const decor = sv("g", {}, root);
+  L.decor.forEach((d, i) => {
+    if (!portrait) return;   // sideways, the picture has the whole screen
+    const f = geo.at({ r: d.r, an: d.an });
+    const fill = d.f2 ? grad("d" + i, [[0, d.f], [1, d.f2]]) : d.f;
+    const g = sv("g", d.a ? { transform: `rotate(${d.a} ${f.x + f.w / 2} ${f.y + f.h / 2})` } : {}, decor);
+    if (d.s === "roundRect") { const r = Math.min(Math.min(f.w, f.h) * .22, 16 * s); sv("rect", { x: f.x, y: f.y, width: f.w, height: f.h, rx: r, ry: r, fill, ...(d.st ? { stroke: d.st, "stroke-width": 1.5 } : {}) }, g); }
+    else shapeAt(d.s, f, { fill, ...(d.st ? { stroke: d.st, "stroke-width": 1.5 } : {}) }, g);
+  });
+
+  const ctlg = sv("g", {}, root);
+  L.ctl.forEach((c, i) => {
+    if (c.hidden) { parts[i] = { set() {} }; return; }
+    const f = geo.at(c), g = sv("g", c.a ? { transform: `rotate(${c.a} ${f.x + f.w / 2} ${f.y + f.h / 2})` } : {}, ctlg), mid = [f.x + f.w / 2, f.y + f.h / 2];
+    const inner = sv("g", {}, g);
+    if (c.k === "button") {
+      const dome = c.look === "dome", drop = Math.max(1.5, Math.min(f.w, f.h) * (dome ? .055 : .04));
+      const base = mould(inner, (a, p) => shapeAt(c.s, f, a, p), c.fill, c.stroke, dome ? 20 : 9, drop);
+      if (dome && c.s === "circle") sv("ellipse", { cx: mid[0], cy: mid[1], rx: f.w * .36, ry: f.h * .36, fill: dish, "pointer-events": "none" }, inner);
+      if (!c.cap && c.label && !symbol(inner, c.label, f, c.text)) text(inner, c.label, mid[0], mid[1], Math.min(f.h * (f.w > f.h * 1.5 ? .42 : .4), 24 * Math.max(1, s)), c.text);
+      caption(g, c, f);
+      parts[i] = { set(on) { base.setAttribute("fill", on ? c.pf : c.fill); inner.setAttribute("transform", on ? "translate(0 1)" : ""); } };
+    } else if (c.k === "dpad") parts[i] = drawPadCtl(g, c, f, mould, gloss, hubG, text, caption, grad, uid, i, s, portrait);
+    else parts[i] = drawStickCtl(g, c, f, mould, gloss, dishG, text);
+  });
+  return parts;
+}
+
+function drawPadCtl(g, c, f, mould, gloss, hubG, text, caption, grad, uid, i, s) {
+  const look = c.look, mid = [f.x + f.w / 2, f.y + f.h / 2], drop = Math.max(2, f.w * .022), mark = c.text, parts = {};
+  const tri = (cx, cy, dx, dy, k) => sv("path", { d: triPath(cx, cy, dx, dy, k), fill: mark, opacity: .75, "pointer-events": "none" }, g);
+  if (look === "split") {
+    const w = f.w * .31, len = f.w * .42, keys = {};
+    for (const [n, dx, dy] of DIRS) {
+      const tip = [mid[0] + dx * f.w * .055, mid[1] + dy * f.h * .055], sh = [tip[0] + dx * w * .55, tip[1] + dy * w * .55], end = [tip[0] + dx * len, tip[1] + dy * len], sd = [Math.abs(dy) * w / 2, Math.abs(dx) * w / 2];
+      const d = roundPoly([tip, [sh[0] + sd[0], sh[1] + sd[1]], [end[0] + sd[0], end[1] + sd[1]], [end[0] - sd[0], end[1] - sd[1]], [sh[0] - sd[0], sh[1] - sd[1]]], w * .16);
+      keys[n] = mould(g, (a, p) => sv("path", { d, ...a }, p), c.fill, c.stroke, 10, drop);
+      tri(mid[0] + dx * f.w * .33, mid[1] + dy * f.h * .33, dx, dy, f.w * .045);
+    }
+    return { set(on, o) { for (const [n] of DIRS) keys[n].setAttribute("fill", o.dirs.has(n) ? c.pf : c.fill); } };
+  }
+  if (look === "joystick") {
+    const ins = f.w * .06, bx = { x: f.x + ins, y: f.y + ins, w: f.w - 2 * ins, h: f.h - 2 * ins }, r = f.w * .16;
+    mould(g, (a, p) => sv("rect", { x: bx.x, y: bx.y, width: bx.w, height: bx.h, rx: r, ry: r, ...a }, p), c.fill, c.stroke, 10, drop);
+    sv("circle", { cx: mid[0], cy: mid[1], r: f.w * .31, fill: "none", stroke: c.capc || c.text, "stroke-width": f.w * .045, "pointer-events": "none" }, g);
+    for (const [, dx, dy] of DIRS) tri(mid[0] + dx * f.w * .37, mid[1] + dy * f.h * .37, dx, dy, f.w * .035);
+    const kd = f.w * .42, knob = sv("g", {}, g);
+    const kb = mould(knob, (a, p) => sv("circle", { cx: mid[0], cy: mid[1], r: kd / 2, ...a }, p), c.fill, c.stroke, 22, drop * 2);
+    sv("circle", { cx: mid[0], cy: mid[1], r: kd * .3, fill: "none", stroke: mark, "stroke-opacity": .3, "stroke-width": 1.5, "pointer-events": "none" }, knob);
+    return { set(on, o) { let lx = 0, ly = 0; for (const [n, dx, dy] of DIRS) if (o.dirs.has(n)) { lx += dx; ly += dy; } knob.setAttribute("transform", `translate(${lx * f.w * .11} ${ly * f.h * .11})`); kb.setAttribute("fill", lx || ly ? c.pf : c.fill); } };
+  }
+  // a cross; the square pad is the same cross raised on its plate
+  const square = look === "square", r = square ? { x: f.x + f.w * .07, y: f.y + f.h * .07, w: f.w * .86, h: f.h * .86 } : f;
+  if (square) mould(g, (a, p) => sv("rect", { x: f.x, y: f.y, width: f.w, height: f.h, rx: f.w * .07, ry: f.w * .07, ...a }, p), c.fill, c.stroke, 10, drop);
+  const t = r.w * .33, a = mid[0] - t / 2, b = mid[0] + t / 2, cc = mid[1] - t / 2, d = mid[1] + t / 2;
+  const pts = [[a, r.y], [b, r.y], [b, cc], [r.x + r.w, cc], [r.x + r.w, d], [b, d], [b, r.y + r.h], [a, r.y + r.h], [a, d], [r.x, d], [r.x, cc], [a, cc]];
+  const path = roundPoly(pts, t * (square ? .08 : .16));
+  mould(g, (at, p) => sv("path", { d: path, ...at }, p), c.fill, c.stroke, square ? 20 : 12, square ? 1 : drop);
+  const clip = sv("clipPath", { id: uid + "c" + i }, g); sv("path", { d: path }, clip);
+  const lit = sv("g", { "clip-path": "url(#" + uid + "c" + i + ")", "pointer-events": "none" }, g), arms = {};
+  for (const [n, dx, dy] of DIRS) { arms[n] = sv("rect", { x: mid[0] + dx * t - t / 2, y: mid[1] + dy * t - t / 2, width: t, height: t, fill: c.pf, visibility: "hidden" }, lit); tri(mid[0] + dx * (r.w / 2 - t * .42), mid[1] + dy * (r.h / 2 - t * .42), dx, dy, t * .15); }
+  sv("circle", { cx: mid[0], cy: mid[1], r: t * .34, fill: hubG, "pointer-events": "none" }, g);
+  return { set(on, o) { for (const [n] of DIRS) arms[n].setAttribute("visibility", o.dirs.has(n) ? "visible" : "hidden"); } };
+}
+
+function drawStickCtl(g, c, f, mould, gloss, dishG, text) {
+  const mid = [f.x + f.w / 2, f.y + f.h / 2], look = c.look;
+  if (look === "cButtons") {
+    const d = f.w * .37, btn = {};
+    for (const [n, dx, dy] of DIRS) {
+      const cx = mid[0] + dx * (f.w - d) / 2, cy = mid[1] + dy * (f.h - d) / 2, bg = sv("g", {}, g);
+      btn[n] = mould(bg, (a, p) => sv("circle", { cx, cy, r: d / 2, ...a }, p), c.fill, c.stroke, 18, 2);
+      sv("path", { d: triPath(cx, cy, dx, dy, d * .24), fill: c.text, "pointer-events": "none" }, bg);
+    }
+    text(g, "C", mid[0], mid[1], f.w * .2, "#ffffffd9", 700);
+    return { set(on, o) { const off = o.off || [0, 0]; for (const [n, dx, dy] of DIRS) btn[n].setAttribute("fill", (dx && off[0] * dx > .4) || (dy && off[1] * dy > .4) ? c.pf : c.fill); } };
+  }
+  let well;
+  if (look === "octagon") well = sv("path", { d: "M" + [...Array(8)].map((_, i) => { const a = i * Math.PI / 4; return (mid[0] + Math.cos(a) * f.w / 2).toFixed(2) + " " + (mid[1] + Math.sin(a) * f.h / 2).toFixed(2); }).join("L") + "Z", fill: c.fill, "fill-opacity": .4, stroke: c.stroke || "#00000055", "stroke-width": 1.5 }, g);
+  else well = sv("ellipse", { cx: mid[0], cy: mid[1], rx: f.w / 2, ry: f.h / 2, fill: c.fill, "fill-opacity": .4, stroke: c.stroke || "#00000055", "stroke-width": 1.5 }, g);
+  const kd = f.w * (look === "nub" ? .62 : .58), travel = f.w / 2 - kd / 2, knob = sv("g", {}, g);
+  const base = mould(knob, (a, p) => sv("circle", { cx: mid[0], cy: mid[1], r: kd / 2, ...a }, p), c.fill, c.stroke, 22, 3);
+  if (look === "nub") { for (let row = -2; row <= 2; row++) for (let col = -2; col <= 2; col++) if (row * row + col * col <= 5) sv("circle", { cx: mid[0] + col * kd * .13, cy: mid[1] + row * kd * .13, r: 1.5, fill: "#000", opacity: .35, "pointer-events": "none" }, knob); }
+  else {
+    for (const ins of look === "octagon" ? [.13, .25, .37] : [.17]) sv("circle", { cx: mid[0], cy: mid[1], r: kd / 2 - kd * ins, fill: "none", stroke: "#000", "stroke-opacity": .28, "stroke-width": 1.5, "pointer-events": "none" }, knob);
+    sv("circle", { cx: mid[0], cy: mid[1], r: kd / 2 - kd * .17, fill: dishG, "pointer-events": "none" }, knob);
+  }
+  return { set(on, o) { const off = o.off || [0, 0]; knob.setAttribute("transform", `translate(${off[0] * travel} ${off[1] * travel})`); base.setAttribute("fill", off[0] || off[1] ? c.pf : c.fill); } };
+}
+
+// ---- touch routing (the app's TouchRouter, in pixels): multi-touch, sliding between controls, dead zones, captured sticks ----
+const skinTouch = { geo: null, rects: [], parts: [], pointers: new Map(), captured: new Map(), known: new Set(), pressed: new Set(), svg: null };
+const DEAD = .18;
+function skinContains(r, shape, p) {
+  if (p.x < r.x || p.x > r.x + r.w || p.y < r.y || p.y > r.y + r.h) return false;
+  if (shape === "circle") { const dx = (p.x - r.x - r.w / 2) / (r.w / 2), dy = (p.y - r.y - r.h / 2) / (r.h / 2); return dx * dx + dy * dy <= 1; }
+  if (shape === "capsule") {
+    const rad = Math.min(r.w, r.h) / 2;
+    if (r.w >= r.h) { const lo = r.x + rad, hi = r.x + r.w - rad; if (p.x >= lo && p.x <= hi) return true; const cx = p.x < lo ? lo : hi; return Math.hypot(p.x - cx, p.y - r.y - r.h / 2) <= rad; }
+    const lo = r.y + rad, hi = r.y + r.h - rad; if (p.y >= lo && p.y <= hi) return true; const cy = p.y < lo ? lo : hi; return Math.hypot(p.x - r.x - r.w / 2, p.y - cy) <= rad;
+  }
+  return true;
+}
+function skinUnrotate(p, R) { const a = R.c.a; if (!a) return p; const t = -a * Math.PI / 180, dx = p.x - R.f.x - R.f.w / 2, dy = p.y - R.f.y - R.f.h / 2, mx = R.f.x + R.f.w / 2, my = R.f.y + R.f.h / 2; return { x: mx + dx * Math.cos(t) - dy * Math.sin(t), y: my + dx * Math.sin(t) + dy * Math.cos(t) }; }
+function skinControlAt(p) {
+  let best = -1, bd = 1e9;
+  for (const R of skinTouch.rects) {
+    if (R.c.hidden && R.c.k === "button") continue;
+    if (!skinContains(R.hit, R.c.s, skinUnrotate(p, R))) continue;
+    const d = Math.hypot(p.x - R.f.x - R.f.w / 2, p.y - R.f.y - R.f.h / 2); if (d < bd) { bd = d; best = R.i; }
+  }
+  return best < 0 ? null : best;
+}
+// 8-way D-pad direction from a point; the centre dead zone registers nothing.
+function skinDirs(p, f) {
+  const dx = (p.x - f.x - f.w / 2) / (f.w / 2), dy = (p.y - f.y - f.h / 2) / (f.h / 2);
+  if (Math.hypot(dx, dy) < DEAD) return [];
+  const a = Math.atan2(dy, dx), c = Math.cos(a), s2 = Math.sin(a), out = [];
+  if (c > .38) out.push("right"); else if (c < -.38) out.push("left");
+  if (s2 > .38) out.push("down"); else if (s2 < -.38) out.push("up");
+  return out;
+}
+function skinStick(p, f) {
+  const rad = Math.min(f.w, f.h) / 2; if (rad <= 0) return [0, 0];
+  let dx = (p.x - f.x - f.w / 2) / rad, dy = (p.y - f.y - f.h / 2) / rad; const m = Math.hypot(dx, dy);
+  if (m > 1) { dx /= m; dy /= m; } const mag = Math.min(m, 1);
+  if (mag <= DEAD) return [0, 0];
+  const k = m > 0 ? (mag - DEAD) / (1 - DEAD) / mag : 0; return [dx * k, dy * k];
+}
+// Feed every finger that is down; returns the buttons, sticks and which controls to light.
+function skinRoute() {
+  const T = skinTouch, touches = T.pointers, out = { mask: 0, ax: [0, 0, 0, 0], pressed: new Set(), off: new Map(), dirs: new Map() };
+  for (const id of T.known) if (!touches.has(id)) T.captured.delete(id);
+  for (const [id, p] of touches) if (!T.known.has(id)) { const ci = skinControlAt(p); if (ci !== null && T.rects[ci].c.k === "stick") T.captured.set(id, ci); }
+  T.known = new Set(touches.keys());
+  for (const [id, p] of touches) {
+    const ci = T.captured.has(id) ? T.captured.get(id) : skinControlAt(p); if (ci === null || ci === undefined) continue;
+    const R = T.rects[ci], c = R.c, q = skinUnrotate(p, R);
+    if (c.k === "button") {
+      if (T.captured.has(id) && !skinContains(R.hit, c.s, q)) continue;
+      for (const n of c.in || []) out.mask |= 1 << BUTTON_BITS[n.toUpperCase()]; out.pressed.add(ci);
+    } else if (c.k === "dpad") {
+      const dirs = skinDirs(p, R.f); for (const n of dirs) out.mask |= 1 << BUTTON_BITS[n.toUpperCase()];
+      if (dirs.length) { out.pressed.add(ci); const set = out.dirs.get(ci) || new Set(); dirs.forEach((n) => set.add(n)); out.dirs.set(ci, set); }
+    } else if (c.k === "stick") {
+      let v = skinStick(p, R.f);
+      if (c.dig) { const dirs = skinDirs(p, R.f); v = [dirs.includes("right") ? 1 : dirs.includes("left") ? -1 : 0, dirs.includes("down") ? 1 : dirs.includes("up") ? -1 : 0]; }
+      out.off.set(ci, v);
+      const ax = Math.round(Math.max(-1, Math.min(1, v[0])) * 32767), ay = Math.round(Math.max(-1, Math.min(1, v[1])) * 32767), o = c.rs ? 2 : 0;
+      out.ax[o] = ax; out.ax[o + 1] = ay;
+      if (c.m2d) { if (v[0] > .5) out.mask |= 1 << 7; else if (v[0] < -.5) out.mask |= 1 << 6; if (v[1] > .5) out.mask |= 1 << 5; else if (v[1] < -.5) out.mask |= 1 << 4; }
+      if (v[0] || v[1]) out.pressed.add(ci);
+    }
+  }
+  return out;
+}
+function skinApply() {
+  const T = skinTouch, out = skinRoute();
+  S.touchMask = out.mask; S.touchAx = out.ax; S.latch = (S.latch || 0) | out.mask;
+  let fresh = false;
+  for (const ci of out.pressed) if (!T.pressed.has(ci)) fresh = true;
+  if (fresh) buzz();
+  T.rects.forEach((R, ci) => { const on = out.pressed.has(ci), was = T.pressed.has(ci); if ((on || was) && T.parts[ci]) T.parts[ci].set(on, { dirs: out.dirs.get(ci) || new Set(), off: out.off.get(ci) }); });
+  T.pressed = out.pressed;
+}
+function skinReleaseAll() { const T = skinTouch; if (!T.pointers.size && !T.pressed.size) return; T.pointers.clear(); T.captured.clear(); skinApply(); }
+
+function buildSkinPad(db, key) {
+  const pad = $("pad"), geoMode = skinLandscape() ? "l" : "p", skin = db[key]; if (!skin) return false;
+  S.skinKey = key; S.skinData = skin;
+  pad.innerHTML = ""; pad.classList.add("on", "skin"); pad.classList.remove("auto");
+  const W = geoMode === "l" ? $("stage").clientWidth : Math.max(1, Math.min($("stage").clientWidth || innerWidth, innerWidth));
+  const H = geoMode === "l" ? Math.max(1, $("stage").clientHeight - 32) : 0;
+  const geo = skinGeometry(skin, geoMode, W, H);
+  const svg = sv("svg", { width: geoMode === "l" ? "100%" : W, height: geoMode === "l" ? "100%" : geo.H, viewBox: `0 0 ${geo.W} ${geo.H}`, preserveAspectRatio: "none", role: "group", "aria-label": "Controller" });
+  pad.appendChild(svg);
+  const portrait = geoMode === "p";
+  skinTouch.geo = geo; skinTouch.svg = svg; skinTouch.mode = geoMode;
+  skinTouch.rects = geo.L.ctl.map((c, i) => { const f = geo.at(c), e = c.hit; return { i, c, f, hit: { x: f.x - e[1] * geo.s, y: f.y - e[0] * geo.s, w: f.w + (e[1] + e[3]) * geo.s, h: f.h + (e[0] + e[2]) * geo.s } }; });
+  skinTouch.parts = drawSkin(svg, geo, portrait); skinTouch.pressed = new Set();
+  const top = skin[geoMode].bg;
+  document.body.classList.toggle("skinp", portrait); document.body.classList.toggle("skinl", !portrait);
+  document.body.style.background = portrait ? "linear-gradient(" + top[0] + "," + (top[1] || top[0]) + ")" : "";
+  S.spec = { ls: geo.L.ctl.some((c) => c.k === "stick" && !c.rs), rs: geo.L.ctl.some((c) => c.k === "stick" && c.rs) };
+  return true;
+}
+// Test hook: where each control sits on screen (client pixels), so a headless run can touch them.
+S.skinProbe = () => { const r = skinTouch.svg.getBoundingClientRect(), g = skinTouch.geo, sx = r.width / g.W, sy = r.height / g.H; return skinTouch.rects.map((R) => ({ id: R.c.id, k: R.c.k, in: R.c.in || [], x: r.left + (R.f.x + R.f.w / 2) * sx, y: r.top + (R.f.y + R.f.h / 2) * sy, w: R.f.w * sx, h: R.f.h * sy })); };
+function skinPoint(e) { const r = skinTouch.svg.getBoundingClientRect(), g = skinTouch.geo, sx = g.W / (r.width || g.W), sy = g.H / (r.height || g.H); return { x: (e.clientX - r.left) * sx, y: (e.clientY - r.top) * sy }; }
+$("stage").addEventListener("pointerdown", (e) => {
+  if (!S.skinOn || !skinTouch.svg || $("tap").style.display === "flex") return;
+  const p = skinPoint(e), ci = skinControlAt(p); if (ci === null) return;
+  e.preventDefault(); try { $("stage").setPointerCapture(e.pointerId); } catch {}
+  skinTouch.pointers.set(e.pointerId, p); skinApply();
+});
+$("stage").addEventListener("pointermove", (e) => { if (!skinTouch.pointers.has(e.pointerId)) return; skinTouch.pointers.set(e.pointerId, skinPoint(e)); skinApply(); });
+for (const ev of ["pointerup", "pointercancel"]) $("stage").addEventListener(ev, (e) => { if (!skinTouch.pointers.has(e.pointerId)) return; skinTouch.pointers.delete(e.pointerId); skinApply(); });
+$("stage").addEventListener("lostpointercapture", (e) => { if (!skinTouch.pointers.has(e.pointerId)) return; skinTouch.pointers.delete(e.pointerId); skinApply(); });
+let skinTimer = 0;
+function refitSkin() { if (!S.skinOn || !skinDB) return; cancelAnimationFrame(skinTimer); skinTimer = requestAnimationFrame(() => { skinReleaseAll(); if (buildSkinPad(skinDB, S.skinKey)) {} }); }
+addEventListener("resize", refitSkin); addEventListener("orientationchange", refitSkin);
 
 // ---------- CRT look ----------
 let crtOn = false; try { crtOn = localStorage.getItem("seat.crt") === "1"; } catch {}

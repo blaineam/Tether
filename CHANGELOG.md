@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased (seat-polish)
+
+### Added
+- Seat page: era-accurate pads. Each system draws its own controller (shell colour, button shapes, colours and labels: NES red A/B pill pad, SNES four coloured diamond with shoulders, Genesis 6-button, GB/GBC/GBA shells, SMS, PC Engine, Lynx, Atari, Jaguar, N64 stick and C buttons, PlayStation symbols, Neo Geo Pocket, WonderSwan, Virtual Boy, Flash keys...), portrait and landscape, from `web/public/seat/skins.json`, which Parlor generates from the same Classic skins its iOS and Android touch controls use (`scripts/export-seat-skins.sh` in the Parlor repo). Touch routing is the app's: multi-touch, sliding between buttons, D-pad dead zone and diagonals, analog sticks.
+- Seat page: the host's seat message may carry `sys` (the running system id); hosts that do not send it still work (layout name picks the nearest skin, unknown layouts keep the generic pad).
+- Seat page: Haptics on/off button (remembered per device; follows Parlor's own Haptics setting inside the app).
+- Seat page: stall watchdog. If no picture frame is shown for 700 ms while connected, the page asks the host for a keyframe (`{"t":"key","why":"stall"}` on the control channel, ignored by older hosts), gives the jitter buffer some room and keeps asking with back-off until frames flow.
+- `qa/seat-test.mjs` (headless Chromium) and `qa/seat-shots.mjs` (a PNG per system and orientation); soren suite `seat-page`.
+
 ## Unreleased (relay-app-links)
 
 ### Added

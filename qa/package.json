@@ -1,0 +1,3 @@
+{ "name": "tether-qa", "private": true, "type": "module",
+  "scripts": { "test": "node seat-test.mjs", "shots": "node seat-shots.mjs" },
+  "devDependencies": { "playwright-core": "^1.50.0" } }

@@ -7,6 +7,7 @@ export default {
     parity: { type: 'cmd', cmd: 'sh', args: ['-c', 'scripts/build-wasm-node.sh && for t in web/*parity.mjs; do echo "== $t"; node "$t" || exit 1; done'], description: 'WASM engines produce the same rounds as the native cores', tags: ['regression'] },
     'swift-kit': { type: 'cmd', cmd: 'swift', args: ['test'], cwd: 'swift/TetherKit', lease: 'build', description: 'TetherKit package tests', tags: ['regression'] },
     'relay-e2e': { type: 'cmd', cmd: 'sh', args: ['-c', 'scripts/build-wasm-node.sh && scripts/relay-e2e.sh'], description: 'host + guest through a local relay, for every game', tags: ['regression'] },
+    'seat-page': { type: 'cmd', cmd: 'node', args: ['qa/seat-test.mjs'], description: 'the browser seat page: era-accurate pads for every system, touch routing, haptics toggle, stall watchdog (headless Chromium)', tags: ['regression'] },
     'hank-web': {
       tags: ['regression'], type: 'hank', flow: 'qa/guest.flow.json', out: 'soren-artifacts/hank-web', lease: 'web', cwd: 'relay',
       description: 'the web guest client served by the relay, opened in Chrome through Hank',
