@@ -27,6 +27,10 @@ const codes=new Set();for(let i=0;i<200;i++){const j=await (await w.fetch(new Re
   const h = readFileSync(new URL("../web/public/_headers", import.meta.url), "utf8");
   const csp = h.split("\n").filter(l => l.includes("connect-src"));
   assert.ok(csp.length > 0);
-  for (const l of csp) assert.ok(!/(^|\s)wss?:(\s|;|$)/.test(l), "connect-src allows any ws/wss host");
+  for (const l of csp) {
+    const m = l.match(/connect-src ([^;]*);/);
+    assert.ok(m, "no connect-src");
+    assert.deepEqual(m[1].trim().split(/\s+/).sort(), ["'self'", "ws://127.0.0.1:*", "ws://[::1]:*", "ws://localhost:*"].sort());
+  }
 }
 console.log("relay rate-limit + CSP checks ok");
