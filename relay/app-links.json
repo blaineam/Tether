@@ -3,13 +3,19 @@
   "android": [
     {
       "package": "com.blainemiller.parlor",
-      "sha256_cert_fingerprints": []
+      "sha256_cert_fingerprints": [
+        "AE:7D:C9:5C:46:A5:D0:55:A0:52:7F:69:60:25:1F:09:DF:83:42:FB:39:DC:9D:82:53:15:85:65:09:E0:7C:9B"
+      ]
     }
   ],
   "apple": [
     {
-      "appIDs": ["8ZVSPZYSVF.com.blainemiller.parlor"],
-      "paths": ["/parlor/*"]
+      "appIDs": [
+        "8ZVSPZYSVF.com.blainemiller.parlor"
+      ],
+      "paths": [
+        "/parlor/*"
+      ]
     }
   ]
 }
