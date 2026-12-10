@@ -34,3 +34,13 @@ const codes=new Set();for(let i=0;i<200;i++){const j=await (await w.fetch(new Re
   }
 }
 console.log("relay rate-limit + CSP checks ok");
+
+// Optional live check: LIVE_RELAY=https://host node security-test.mjs asserts the deployed seat CSP.
+if (process.env.LIVE_RELAY) {
+  const res = await fetch(new URL("/seat/", process.env.LIVE_RELAY));
+  const all = res.headers.get("content-security-policy") || "";
+  const m = all.match(/connect-src ([^;,]*)/);
+  assert.ok(m, "live seat page has no connect-src");
+  assert.deepEqual(m[1].trim().split(/\s+/).sort(), ["'self'", "ws://127.0.0.1:*", "ws://[::1]:*", "ws://localhost:*"].sort());
+  console.log("live seat CSP ok");
+}
