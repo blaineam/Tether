@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased (security-2026-12-10)
+
+### Security
+- Seat page CSP `connect-src` is now `'self'` plus loopback ws only (was any ws/wss host).
+- Relay tests cover the per-IP rate limits and the CSP.
+
 ## Unreleased (seat-polish)
 
 ### Added

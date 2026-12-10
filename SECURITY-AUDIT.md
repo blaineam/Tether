@@ -2,7 +2,7 @@
 
 - **Last audit:** 2026-12-09 (AI-assisted, Claude, iterative loop)
 - **Audited commit:** 65d4e7b (main at audit start)
-- **Result:** owner action pending (see below)
+- **Result:** fixed and deployed 2026-12-10
 - **Method:** see AUDIT-PROMPT.md template (checklist + fix-until-clean loop); no heavy builds run (host load ban), so Swift and WASM changes are parse-checked only.
 
 ## Findings fixed
@@ -21,13 +21,15 @@
 - Room code is the only credential (design); rooms are ephemeral, unauthenticated, 8 peers max.
 - A joining peer can send any `msg.data` (relay forwards opaque JSON up to 16 KB); clients must treat it as hostile (done in web client; wasm engines validate).
 
-## Owner action required
-- Add a Cloudflare rate-limiting rule on `/ws/*` and `/api/new` per IP (the Worker cannot rate-limit connection attempts; 5-char codes are guessable by enumeration, 4-char codes trivially so).
-- Deploy the relay to activate findings 3, 5 and the headers (clients unaffected: native apps send no Origin; only a browser page hosted on a different origin than the relay would break, none are in this repo).
-- No SECURITY.md / Dependabot / CI workflows exist (repo has no remote). Add if the repo is published.
-- Seat CSP `connect-src` still allows any `ws:`/`wss:` host; tighten to `'self'` after confirming Safari/WebKit behaviour in QA.
+## Closed 2026-12-10
+- Per-IP rate limits (`/api/new` 20/min, `/ws` 60/min) via the Workers Rate Limiting binding in `relay/wrangler.toml` (commit 7b3ba8e), now covered by `relay/security-test.mjs` (deny -> 429, binding failure does not break service, key is CF-Connecting-IP).
+- Seat CSP `connect-src` tightened from `'self' wss: ws:` to `'self'` plus loopback ws (the `?relay=` dev override is loopback-only); test asserts no blanket ws/wss.
+- Relay deployed with Origin check, name sanitising, headers and the rate limits (see CHANGELOG).
+- SECURITY.md, Dependabot and CodeQL exist; the repo has a GitHub remote (blaineam/Tether).
+- Not verifiable on the host: Safari/WebKit seat connect after the CSP change (QA runs only in the Hank guest).
 
 ## History
 | Date | Commit | Passes | Result |
 |------|--------|--------|--------|
 | 2026-12-09 | 65d4e7b | 2 | fixes applied, owner action pending |
+| 2026-12-10 | - | 1 | rate-limit tests, CSP tightened, relay deployed |

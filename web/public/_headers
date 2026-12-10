@@ -8,4 +8,4 @@
   X-Content-Type-Options: nosniff
   Cache-Control: no-cache
   Permissions-Policy: camera=(), microphone=(), geolocation=(), gamepad=(self), fullscreen=(self)
-  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' wss: ws:; media-src blob: mediastream:; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' ws://localhost:* ws://127.0.0.1:* ws://[::1]:*; media-src blob: mediastream:; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
