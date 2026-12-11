@@ -247,7 +247,7 @@ const CHIPS = { ocean: '#0A4A63', sunset: '#7A2E52', forest: '#1E4032', desert: 
 // ---- resonance: words a world especially likes (visual reaction only; never scoring) ----
 function parseResonance(txt) {
   const out = {};
-  try { for (const [w, body] of Object.entries(JSON.parse(txt))) out[w] = new Set(body.split('\n').filter((l) => l && l[0] !== '#').map((l) => l.replace('*', '').trim())); } catch {}
+  try { for (const [w, body] of Object.entries(JSON.parse(txt))) out[w] = new Set(body.split('\n').filter((l) => l && l[0] !== '#').map((l) => l.replace(/\*/g, '').trim())); } catch {}
   return out;
 }
 function celebrate(word) {
@@ -390,8 +390,8 @@ function boardHTML(c) {
   return `<div class="chain" style="grid-template-columns:repeat(${ch.size},1fr)">${g}</div><p class="hint">Any path through touching tiles, 3+ letters.</p>`;
 }
 function foundHTML(c) {
-  if (c.mode === 'search') return c.board.search.placements.map((p) => { const f = c.found.includes(p.word); return `<span class="${f ? 'f s' : ''}">${p.word}</span>`; }).join('');
-  return c.found.map((w) => `<span class="f sm">${w}<em>${points_for_length(w.length)}</em></span>`).join('');
+  if (c.mode === 'search') return c.board.search.placements.map((p) => { const f = c.found.includes(p.word); return `<span class="${f ? 'f s' : ''}">${esc(p.word)}</span>`; }).join('');
+  return c.found.map((w) => `<span class="f sm">${esc(w)}<em>${points_for_length(w.length)}</em></span>`).join('');
 }
 
 // Tapping a wheel letter types it (handy on a phone; the word box still takes the keyboard).

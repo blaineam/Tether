@@ -86,7 +86,7 @@ $("start").onclick = () => {
 function startMatch(d) {
   if (!wasmOk) { homeMsg("The game engine isn't loaded."); return; }
   d = { ...d, seed: String(d.seed), sub: !!d.sub, total: Math.max(1, Math.min(50, num(d.total))) };
-  match = { ...d, index: 0, streak: 0, total_score: 0, scores: {}, picked: [], t0: 0 };
+  match = { ...d, index: 0, streak: 0, total_score: 0, scores: Object.create(null), picked: [], t0: 0 };
   show("game"); renderRound(); renderScores();
 }
 
@@ -146,7 +146,7 @@ function renderScores() {
   if (!match) return;
   $("scores").innerHTML = [...peers.values()].map((p) => ({ p, s: match.scores[p.id] || { score: 0, done: 0 } }))
     .sort((a, b) => b.s.score - a.s.score)
-    .map(({ p, s }, i) => `<div class="pl${p.id === me.id ? " me" : ""}"><span class="rk">${i + 1}</span><span class="nm">${esc(p.name)}${p.id === me.id ? " (you)" : ""}</span>${s.done >= match.total ? '<span class="flag" aria-label="finished">🏁</span>' : `<span class="dn">${s.done}/${match.total}</span>`}<span class="sc">${s.score}</span></div>`).join("");
+    .map(({ p, s }, i) => `<div class="pl${p.id === me.id ? " me" : ""}"><span class="rk">${i + 1}</span><span class="nm">${esc(p.name)}${p.id === me.id ? " (you)" : ""}</span>${s.done >= match.total ? '<span class="flag" aria-label="finished">🏁</span>' : `<span class="dn">${num(s.done)}/${num(match.total)}</span>`}<span class="sc">${num(s.score)}</span></div>`).join("");
   if (match.index >= match.total && !$("fin").classList.contains("hidden")) finish();
 }
 

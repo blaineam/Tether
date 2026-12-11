@@ -300,7 +300,7 @@ let cardKey = null;
 function syncCard(showing) {
   const c = $('shotcard'); if (!showing) { c.classList.add('hidden'); cardKey = null; return; }
   if (cardKey === showing) return; cardKey = showing;
-  $('shotscore').textContent = showing.score ? String(showing.score) : 'MISS'; $('shotline').textContent = TONE[G.game](showing.score);
+  $('shotscore').textContent = showing.score ? String(showing.score) : 'MISS'; $('shotline').textContent = Object.hasOwn(TONE, G.game) ? TONE[G.game](showing.score) : '';
   c.classList.toggle('miss', !showing.score); c.classList.remove('hidden');
 }
 function frame(now) {

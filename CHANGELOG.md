@@ -3,6 +3,7 @@
 ## Unreleased (security-2026-12-10)
 
 ### Security
+- Web: peer-supplied ids can no longer reach `Object.prototype` (match scores use a null-prototype object); Kern word lists are HTML-escaped; Shooter tone lookup is guarded; Kern resonance parsing strips every `*`.
 - Seat page CSP `connect-src` is now `'self'` plus loopback ws only (was any ws/wss host).
 - Relay tests cover the per-IP rate limits and the CSP.
 
