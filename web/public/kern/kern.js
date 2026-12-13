@@ -367,13 +367,13 @@ function boardHTML(c) {
       if (!cell) { g += '<div class="t empty"></div>'; continue; }
       const s = shown.get(`${r},${col}`);
       const cls = cell.found ? 'show' : s ? 'start' : 'hole';
-      g += `<div class="t ${cls}">${cell.found || s ? cell.ch : ''}</div>`;
+      g += `<div class="t ${cls}">${cell.found || s ? esc(cell.ch) : ''}</div>`;
     }
     const letters = [...w.wheelLetters];
     const n = letters.length;
     const ring = letters.map((ch, i) => {
       const a = (i / n) * 2 * Math.PI - Math.PI / 2;
-      return `<button class="t" type="button" data-ch="${ch}" style="left:${50 + 39 * Math.cos(a)}%;top:${50 + 39 * Math.sin(a)}%" aria-label="Letter ${ch}">${ch}</button>`;
+      return `<button class="t" type="button" data-ch="${esc(ch)}" style="left:${50 + 39 * Math.cos(a)}%;top:${50 + 39 * Math.sin(a)}%" aria-label="Letter ${esc(ch)}">${esc(ch)}</button>`;
     }).join('');
     const colsMax = Math.min(w.cols * 52, 440);
     return `<div class="grid" style="--n:${w.cols};grid-template-columns:repeat(${w.cols},1fr);max-width:${colsMax}px">${g}</div><div class="ring" id="ring">${ring}</div>`;
@@ -382,11 +382,11 @@ function boardHTML(c) {
     const s = c.board.search, hit = new Set();
     for (const p of s.placements) if (found.includes(p.word))
       for (let i = 0; i < p.word.length; i++) hit.add((p.row + p.dr * i) * s.size + p.col + p.dc * i);
-    const g = [...s.letters].map((ch, i) => `<div class="t ${hit.has(i) ? 'hit' : ''}">${ch}</div>`).join('');
+    const g = [...s.letters].map((ch, i) => `<div class="t ${hit.has(i) ? 'hit' : ''}">${esc(ch)}</div>`).join('');
     return `<div class="grid" style="--n:${s.size};grid-template-columns:repeat(${s.size},1fr);max-width:${Math.min(s.size * 56, 460)}px">${g}</div>`;
   }
   const ch = c.board.chain;
-  const g = [...ch.letters].map((l) => `<div class="t">${l}</div>`).join('');
+  const g = [...ch.letters].map((l) => `<div class="t">${esc(l)}</div>`).join('');
   return `<div class="chain" style="grid-template-columns:repeat(${ch.size},1fr)">${g}</div><p class="hint">Any path through touching tiles, 3+ letters.</p>`;
 }
 function foundHTML(c) {
