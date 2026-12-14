@@ -349,6 +349,7 @@ function boardHTML(c) {
   const found = c.found;
   if (c.mode === 'wheel') {
     const w = c.board.wheel;
+    w.cols = Number(w.cols) | 0; w.rows = Number(w.rows) | 0; // numeric-only: these land in style attributes
     const shown = new Map();
     for (const s of w.starters) shown.set(`${s.row},${s.col}`, { ch: s.letter, start: true });
     const cells = new Map();
@@ -380,12 +381,14 @@ function boardHTML(c) {
   }
   if (c.mode === 'search') {
     const s = c.board.search, hit = new Set();
+    s.size = Number(s.size) | 0; // numeric-only: lands in a style attribute
     for (const p of s.placements) if (found.includes(p.word))
       for (let i = 0; i < p.word.length; i++) hit.add((p.row + p.dr * i) * s.size + p.col + p.dc * i);
     const g = [...s.letters].map((ch, i) => `<div class="t ${hit.has(i) ? 'hit' : ''}">${esc(ch)}</div>`).join('');
     return `<div class="grid" style="--n:${s.size};grid-template-columns:repeat(${s.size},1fr);max-width:${Math.min(s.size * 56, 460)}px">${g}</div>`;
   }
   const ch = c.board.chain;
+  ch.size = Number(ch.size) | 0; // numeric-only: lands in a style attribute
   const g = [...ch.letters].map((l) => `<div class="t">${esc(l)}</div>`).join('');
   return `<div class="chain" style="grid-template-columns:repeat(${ch.size},1fr)">${g}</div><p class="hint">Any path through touching tiles, 3+ letters.</p>`;
 }
