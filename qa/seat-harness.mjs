@@ -54,7 +54,7 @@ export async function openSeat(browser, base, { width, height, system, layout = 
   const errors = []; page.on("pageerror", (e) => errors.push(String(e))); page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   await page.goto(base + "/seat/index.html?c=ABCD#s=demo");
   await page.evaluate(async (fake) => {
-    document.getElementById("join").style.display = "none"; document.getElementById("stage").style.display = "flex"; document.body.classList.add("live");
+    document.getElementById("join").style.display = "none"; document.getElementById("stage").style.display = "grid"; document.body.classList.add("live", "joined");
     document.getElementById("fs")?.remove();
     const S = window.__seat; S.live = true; S.stage = "live"; S.hud = true;
     const v = document.getElementById("v"); v.srcObject = eval(fake); v.muted = true; await v.play().catch(() => {});
