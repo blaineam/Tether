@@ -11,7 +11,8 @@
 <meta name="robots" content="noindex">
 <title>Parlor Remote Seat</title>
 <style>
-  :root { --bg:#0b0820; --panel:#150f36; --cyan:#2ee6ff; --mint:#3dffb0; --pink:#ff3d99; --violet:#9a6bff; --dim:#a9a4c9; color-scheme: dark; }
+  :root { --bg:#0b0820; --panel:#150f36; --cyan:#2ee6ff; --mint:#3dffb0; --pink:#ff3d99; --violet:#9a6bff; --dim:#a9a4c9; --bar:30px; --pm:0px; --sl:env(safe-area-inset-left); --sr:env(safe-area-inset-right); --st:env(safe-area-inset-top); --sb:env(safe-area-inset-bottom); color-scheme: dark; }
+  :root:fullscreen { --sl:max(28px, env(safe-area-inset-left)); --sr:max(28px, env(safe-area-inset-right)); --sb:max(28px, env(safe-area-inset-bottom)); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin:0; height:100%; height:100dvh; -webkit-touch-callout:none; -webkit-text-size-adjust:100%; background:var(--bg); color:#fff; font:16px/1.4 system-ui,-apple-system,sans-serif; overscroll-behavior:none; }
   body { display:flex; flex-direction:column; align-items:center; padding:max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); gap:10px; touch-action:none; user-select:none; -webkit-user-select:none; }
@@ -23,25 +24,37 @@
   button { font:inherit; font-weight:700; border:0; border-radius:12px; padding:12px 18px; background:var(--cyan); color:#001; cursor:pointer; }
   button.alt { background:#ffffff1a; color:#fff; } button:disabled { opacity:.4; }
   .err { color:var(--pink); min-height:1.3em; margin:6px 0; } .muted { color:var(--dim); font-size:.9rem; }
-  #stage { display:none; width:100%; flex:1; min-height:0; flex-direction:column; align-items:center; gap:8px; }
-  #vwrap { position:relative; width:100%; flex:1; min-height:120px; display:flex; align-items:center; justify-content:center; }
-  /* The picture always fills the space, whatever size it arrives in (a thin link sends a small one). */
+
+  /* ---- The playing screen ----
+     One fixed box per row, decided by the window alone: a thin bar (player chip, menu button), the picture, the pad, (a key hint on a computer).
+     Nothing in the bar or the picture can change a row's size: text never wraps (it is cut), the numbers are an overlay, the menu is a layer.
+     So the picture never moves, whatever the connection says. */
+  #stage { display:none; position:fixed; inset:0; z-index:1; grid-template-columns:minmax(0,1fr); grid-template-rows:var(--bar) minmax(0,1fr) auto auto; padding:var(--st) var(--sr) var(--sb) var(--sl); overflow:hidden; }
+  body.joined h1, body.joined #tag { display:none; }
+  #top { grid-row:1; height:var(--bar); min-width:0; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:0 8px; overflow:hidden; }
+  #chip { flex:0 1 auto; min-width:0; max-width:55%; height:22px; padding:0 10px; border-radius:99px; background:var(--cyan); color:#001; font:700 12px/22px system-ui,sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; -webkit-touch-callout:none; }
+  #chip.spec { background:var(--violet); color:#fff; }
+  #more { flex:none; width:44px; height:26px; padding:0; border-radius:99px; background:#ffffff1f; color:#fff; font-size:20px; line-height:1; }
+  #vwrap { grid-row:2; position:relative; min-width:0; min-height:0; margin:0 var(--pm); overflow:hidden; contain:layout paint; }
+  /* The picture always fills its box, whatever size it arrives in (a thin link sends a small one). */
   video { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; image-rendering:pixelated; }
   /* CRT look, drawn here by the browser: costs no bandwidth and each guest chooses for themselves. */
   #crt { position:absolute; display:none; pointer-events:none; z-index:1; background:repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--line, 3px) * .55), #0007 calc(var(--line, 3px) * .55), #0007 var(--line, 3px)), repeating-linear-gradient(to right, #ff000012 0 1px, #00ff0012 1px 2px, #0000ff12 2px 3px); box-shadow:inset 0 0 40px 6px #000a; }
-  #bar { display:contents; }
-  #tools { display:flex; gap:8px; justify-content:center; }
-  #crtbtn { padding:4px 12px; font-size:12px; border-radius:99px; background:#ffffff1a; color:#fff; } #crtbtn.sel { background:var(--cyan); color:#001; }
   #veil { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:20px; color:var(--dim); background:#0b0820cc; border-radius:10px; pointer-events:none; }
-  #hud { display:flex; gap:6px; flex-wrap:wrap; justify-content:center; align-items:center; font:700 11px ui-monospace,monospace; color:#001; }
-  #hud span { padding:2px 8px; border-radius:99px; background:var(--mint); } #hud span.warn { background:var(--pink); color:#fff; } #hud span.seat { background:var(--cyan); } #hud span.spec { background:var(--violet); color:#fff; }
-  #games { display:none; padding:4px 12px; font-size:12px; border-radius:99px; background:var(--violet); color:#fff; }
-  body.live h1, body.live #tag { display:none; }
-  body.live { padding-top:max(40px, env(safe-area-inset-top)); padding-left:2px; padding-right:2px; }
-  body.live #pad, body.live #hud { padding-left:8px; padding-right:8px; }
+  /* Connection details (ping, fps, Mbps, loss) are for finding problems, not for playing: off unless switched on, and then a corner overlay that has no say in the layout. */
+  #hud { position:absolute; left:6px; top:6px; z-index:2; display:none; gap:4px; max-width:calc(100% - 12px); overflow:hidden; white-space:nowrap; font:700 10px/1.2 ui-monospace,monospace; color:#001; pointer-events:none; contain:layout paint style; }
+  body.debug #hud { display:flex; }
+  #hud span { flex:none; padding:1px 6px; border-radius:99px; background:var(--mint); } #hud span.warn { background:var(--pink); color:#fff; } #hud span[hidden] { display:none; }
+  /* The menu: one small button opens a layer over the picture, never a row of buttons. */
+  #scrim { position:fixed; inset:0; z-index:19; display:none; } #scrim.on { display:block; }
+  #menu { position:fixed; z-index:20; right:max(8px, env(safe-area-inset-right)); top:calc(env(safe-area-inset-top) + var(--bar)); display:none; flex-direction:column; gap:6px; padding:8px; width:220px; max-width:calc(100vw - 16px); max-height:calc(100dvh - var(--bar) - 16px); overflow-y:auto; touch-action:pan-y; background:var(--panel); border:1px solid #ffffff22; border-radius:14px; box-shadow:0 8px 28px #000a; }
+  #menu.on { display:flex; }
+  #menu button { text-align:left; min-height:44px; padding:10px 14px; font-size:14px; border-radius:10px; background:#ffffff14; color:#fff; } #menu button[hidden] { display:none; }
+  #menu button.sel { background:var(--cyan); color:#001; } #menu button[disabled] { opacity:.5; }
+  #asked { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); z-index:21; display:none; padding:8px 14px; border-radius:99px; background:var(--mint); color:#001; font-weight:700; font-size:13px; max-width:90vw; text-align:center; pointer-events:none; }
   :root { --u: clamp(34px, calc((100vw - 90px) / 7), 52px); --k: 1; }
-  /* The pad mirrors the system's own controller: left hand (shoulders, d-pad, stick), Select/Start, right hand (shoulders, buttons, stick). */
-  #pad { width:100%; max-width:640px; display:none; grid-template-columns:auto 1fr auto; align-items:end; gap:6px; padding:2px; }
+  /* The generic pad (systems without a skin) mirrors the system's own controller: left hand (shoulders, d-pad, stick), Select/Start, right hand (shoulders, buttons, stick). */
+  #pad { grid-row:3; width:100%; max-width:640px; justify-self:center; display:none; grid-template-columns:auto 1fr auto; align-items:end; gap:6px; padding:2px; }
   #pad.on { display:grid; }
   .col { display:flex; flex-direction:column; gap:8px; align-items:center; }
   .shs { display:flex; flex-direction:column-reverse; gap:6px; align-self:stretch; }
@@ -59,7 +72,7 @@
   .stick.on .knob { background:var(--cyan); color:#001; }
   @media (pointer:fine) { #pad.auto { display:none !important; } }
   @media (pointer:coarse) { #keys { display:none; } }
-  #fs { position:fixed; right:10px; top:max(8px, env(safe-area-inset-top)); z-index:5; padding:6px 10px; font-size:12px; display:none; }
+  #keys { grid-row:4; margin:6px 12px; }
   /* The shared library: browse together, ask for one. */
   #lib { position:fixed; inset:0; z-index:8; display:none; flex-direction:column; gap:8px; padding:max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); background:#0b0820f5; }
   #lib.on { display:flex; }
@@ -71,54 +84,37 @@
   .art { aspect-ratio:1; display:flex; align-items:center; justify-content:center; background:#0b0820; border-radius:8px; overflow:hidden; color:var(--dim); font-size:11px; }
   .art img { max-width:100%; max-height:100%; }
   .game small { color:var(--dim); font-weight:400; }
-  #asked { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); z-index:9; display:none; padding:8px 14px; border-radius:99px; background:var(--mint); color:#001; font-weight:700; font-size:13px; max-width:90vw; text-align:center; }
   /* A paused host (app switched away, pause menu, call): the picture stays, a slim bar says why. It never blocks the controls. */
   #paused { position:absolute; left:8px; right:8px; bottom:8px; z-index:3; display:none; padding:8px 12px; border-radius:12px; background:#150f36ee; border:1px solid var(--cyan); color:#fff; font-size:.9rem; text-align:center; pointer-events:none; }
   #tap { position:absolute; inset:0; z-index:4; display:none; align-items:center; justify-content:center; background:#0b0820b3; border-radius:10px; }
   #tap button { font-size:1.1rem; padding:14px 22px; }
-  /* Phones on their side: a thin row for the tags and menu buttons, the picture under it, each hand's controls in its own margin. */
+  /* Era-accurate pad: the system's own skin (shell colour, button shapes, labels) drawn as SVG from skins.json; see the "skin pad" script below. */
+  #pad.skin { display:block; width:100%; max-width:none; padding:0; position:relative; flex:none; touch-action:none; contain:layout paint style; transform:translateZ(0); }
+  #pad.skin svg { display:block; margin:0 auto; touch-action:none; overflow:visible; }
+  body.skinp { transition:background .25s; }
+  body.skinp #stage, body.skinl #stage { background:none; }
+  body.skinp #chip { background:#ffffffd9; } body.skinp #chip.spec { background:var(--violet); }
+  /* Phones on their side: the bar on top, the picture between the two hands' margins. The pad is drawn into the margins only (the page works the
+     margin out from the picture's own shape and sets --pm); if that shape leaves too little room the pad is drawn smaller, then the picture narrower:
+     a control is never drawn over the picture. */
   @media (orientation:landscape) and (pointer:coarse) and (max-height:520px) {
-    body, body.live { padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left); gap:0; }
-    body.live #pad, body.live #hud { padding:0; }
-    h1, #tag, #keys { display:none; }
-    #stage { position:relative; }
-    /* Tags, Games, CRT, Select and Start live in the top row, so none of them ever covers the picture. */
-    #bar { display:flex; order:-1; flex:none; height:32px; width:100%; justify-content:center; align-items:center; gap:6px; padding:0 calc(var(--u) * 1.6 + 106px) 0 calc(var(--u) * 1.6 + 10px); overflow:hidden; }
-    #vwrap { min-height:0; }
-    #pad .pb, #pad .stick { opacity:.62; } #pad .pb.on, #pad .stick.on { opacity:.95; }
-    #hud { min-width:0; overflow:hidden; white-space:nowrap; flex-wrap:nowrap; justify-content:flex-start; font-size:10px; gap:4px; }
-    #hud span { padding:2px 6px; }
+    #stage { grid-template-rows:var(--bar) minmax(0,1fr); }
+    #keys { display:none; }
+    #pad, #pad.on, #pad.skin, #pad.skin.on { position:absolute; left:var(--sl); right:var(--sr); top:calc(var(--st) + var(--bar)); bottom:var(--sb); width:auto; max-width:none; padding:0; pointer-events:none; z-index:3; }
+    #pad.on:not(.skin) { display:block; }
+    #pad .pb, #pad .stick { opacity:.7; } #pad .pb.on, #pad .stick.on { opacity:.95; }
+    #pad.skin svg { width:100%; height:100%; margin:0; }
     :root { --u: min(40px, 10vh); }
-    #pad, #pad.on { position:absolute; inset:0; max-width:none; padding:0; pointer-events:none; display:block; }
     .col { position:absolute; top:4px; bottom:6px; justify-content:space-between; pointer-events:auto; }
     .colL { left:4px; } .colR { right:4px; }
     .col .shs { flex-direction:column; }
-    .mid { position:absolute; right:calc(var(--u) * 1.6 + 10px); top:2px; flex-direction:row; gap:6px; pointer-events:auto; padding:0; }
-    .mid .pb { min-height:28px; min-width:40px; font-size:10px; }
-    #tools { flex:none; gap:6px; }
-    #tools button { padding:3px 9px; font-size:11px; }
-    #fs { display:none !important; }
-    #paused { bottom:auto; top:48px; left:50%; right:auto; transform:translateX(-50%); width:min(46vw, 420px); font-size:.8rem; }
+    /* Select and Start sit in the bar, between the chip and the menu button. */
+    .mid { position:absolute; left:50%; top:calc(var(--bar) * -1 + 2px); transform:translateX(-50%); flex-direction:row; gap:6px; pointer-events:auto; padding:0; }
+    .mid .pb { min-height:26px; min-width:40px; font-size:10px; }
+    #paused { bottom:auto; top:8px; left:50%; right:auto; transform:translateX(-50%); width:min(46vw, 420px); font-size:.8rem; }
   }
-  @media (orientation:landscape) and (pointer:coarse) and (max-height:520px) and (max-width:760px) { #hud span.extra { display:none; } }
-  /* Full screen: keep thumbs off the very edges, where a swipe brings up the phone's bars and the browser's exit notice again. */
-  :root:fullscreen body { padding-left:max(28px, env(safe-area-inset-left)); padding-right:max(28px, env(safe-area-inset-right)); padding-bottom:max(28px, env(safe-area-inset-bottom)); }
+  /* Full screen: --sl, --sr and --sb above keep thumbs off the very edges, where a swipe brings up the phone's bars and the browser's exit notice again. */
   #pad.gp { display:none !important; }
-  /* Era-accurate pad: the system's own skin (shell colour, button shapes, labels) drawn as SVG from skins.json; see the "skin pad" script below. */
-  #pad.skin { display:block; width:100%; padding:0; position:relative; flex:none; touch-action:none; }
-  body.live #pad.skin { padding:0; }
-  #pad.skin svg { display:block; touch-action:none; overflow:visible; }
-  body.skinp { transition:background .25s; }
-  body.skinp #stage, body.skinl #stage { background:none; }
-  body.skinp #hud span.seat { background:#ffffffd9; }
-  body.skinp #crtbtn, body.skinp #hapbtn { background:#0000006b; } body.skinp #crtbtn.sel, body.skinp #hapbtn.sel { background:var(--cyan); }
-  @media (orientation:landscape) and (pointer:coarse) and (max-height:520px) {
-    #bar { display:flex; order:-1; flex:none; height:32px; width:100%; justify-content:center; align-items:center; gap:6px; overflow:hidden; }
-    #pad.skin, #pad.skin.on { position:absolute; left:0; right:0; top:32px; bottom:0; pointer-events:none; z-index:3; }
-    #pad.skin svg { width:100%; height:100%; }
-  }
-  #hapbtn { padding:4px 12px; font-size:12px; border-radius:99px; background:#ffffff1a; color:#fff; display:none; } #hapbtn.sel { background:var(--cyan); color:#001; }
-  #hapbtn[disabled] { opacity:.5; }
   #inapp { display:none; margin-bottom:14px; padding-bottom:6px; border-bottom:1px solid #ffffff1f; } #inapp button { width:100%; background:var(--pink); color:#fff; }
 </style>
 </head>
@@ -136,12 +132,18 @@
 </div>
 
 <div id="stage">
-  <button id="fs" class="alt">Full screen</button>
-  <div id="vwrap"><video id="v" autoplay playsinline webkit-playsinline disablepictureinpicture disableremoteplayback></video><div id="crt"></div><div id="veil">Connecting...</div><div id="tap"><button id="tapbtn">Tap to start the game</button></div><div id="paused"></div></div>
-  <div id="bar"><div id="hud"></div>
-  <div id="tools"><button id="games">Games</button><button id="crtbtn" aria-pressed="false">CRT</button><button id="hapbtn" aria-pressed="true">Haptics</button></div></div>
+  <div id="top"><div id="chip" class="seat" role="button" aria-label="Your seat. Press and hold for connection details">Connecting</div><button id="more" type="button" class="alt" aria-label="Menu" aria-haspopup="true" aria-expanded="false">&#8943;</button></div>
+  <div id="vwrap"><video id="v" autoplay playsinline webkit-playsinline disablepictureinpicture disableremoteplayback></video><div id="crt"></div><div id="hud"><span id="h-ping" hidden></span><span id="h-fps"></span><span id="h-mbps"></span><span id="h-loss" class="warn" hidden>lossy link</span><span id="h-stall" class="warn" hidden>picture stalled, asking for a new frame</span></div><div id="veil">Connecting...</div><div id="tap"><button id="tapbtn">Tap to start the game</button></div><div id="paused"></div></div>
   <div id="pad"></div>
   <p class="muted" id="keys">Arrows or WASD move, Z/X/C/V buttons, E/R shoulders, Enter start, Shift select. Gamepads work too. On systems with analog sticks, arrows and IJKL are the sticks.</p>
+</div>
+<div id="scrim"></div>
+<div id="menu" role="menu" aria-label="Seat menu">
+  <button id="games" type="button" hidden>Games</button>
+  <button id="crtbtn" type="button" aria-pressed="false">CRT look</button>
+  <button id="hapbtn" type="button" aria-pressed="true" hidden>Haptics</button>
+  <button id="fs" type="button">Full screen</button>
+  <button id="dbgbtn" type="button" aria-pressed="false">Connection details</button>
 </div>
 
 <div id="lib">
@@ -153,12 +155,193 @@
 
 <script>
 "use strict";
+// <pure>
+// Everything between the "pure" markers touches no DOM and no page globals: qa/seat-pure.mjs evaluates exactly this text under node,
+// so the layout rules, the touch routing, the send-rate decision and the stall decision are tested without a browser.
+const BUTTON_BITS = { B:0, Y:1, SELECT:2, START:3, UP:4, DOWN:5, LEFT:6, RIGHT:7, A:8, X:9, L:10, R:11, L2:12, R2:13, L3:14, R3:15 };
+const DIRS = [["up", 0, -1], ["down", 0, 1], ["left", -1, 0], ["right", 1, 0]];   // index i is bit (1 << i) in every direction mask below
+const DIR_BIT = [4, 5, 6, 7];                                                      // the button bit each direction presses
+const DEAD = .18;
+const BAR_H = 30;          // the fixed strip above the picture (player chip, menu button): never changes height
+const S_MIN = .5;          // the smallest a pad may be drawn, as a share of the skin's own size
+const PAD_FRAC = .5;       // portrait: the pad never takes more than this share of the height under the bar
+
+// ----- layout: the picture's box depends on the viewport and the skin only, never on any text -----
+// A few skins anchor a right-hand control to the leading edge (or the reverse): a control in the right half belongs to the right margin.
+function anchorX(c, L) { const a = c.an[0], x = c.r[0], w = c.r[2]; if (a === "leading" && x >= L.w / 2) return "trailing"; if (a === "trailing" && x + w <= L.w / 2) return "leading"; return a; }
+function fitBox(bw, bh, aspect) { return bw / bh > aspect ? { w: bh * aspect, h: bh } : { w: bw, h: bw / aspect }; }
+// W x H is the room under the bar. Portrait: the pad sits at the bottom, the picture above it. Landscape: the pad's two clusters live in the
+// margins either side of the picture; if the picture's own shape leaves them too little, the pad is drawn smaller (never under S_MIN),
+// and past that the picture gives up width. Either way no control is ever drawn over the picture.
+function skinPlan(skin, mode, W, H, aspect) {
+  const L = skin[mode]; let s, svgH = H, top = 0, pm = 0, pic;
+  if (mode === "p") {
+    const bottomTop = Math.min(...L.ctl.map((c) => c.r[1]), ...L.decor.filter((d) => d.an[1] === "bottom").map((d) => d.r[1]));
+    const padH0 = L.h - bottomTop;
+    s = Math.max(S_MIN, Math.min(W / L.w, (H * PAD_FRAC) / padH0, 1.6));
+    svgH = Math.ceil(padH0 * s + 6); top = H - svgH; pic = { x: 0, y: 0, w: W, h: Math.max(0, H - svgH) };
+  } else {
+    let ext = 0;
+    for (const c of L.ctl) { const a = anchorX(c, L), x = c.r[0], w = c.r[2]; if (a === "leading") ext = Math.max(ext, x + w); else if (a === "trailing") ext = Math.max(ext, L.w - x); }
+    s = Math.min(H / L.h, W / L.w, 1.7);
+    const room = (W - H * (aspect || 4 / 3)) / 2;           // the margin the picture's own shape leaves
+    if (ext * s > room) s = Math.max(S_MIN, Math.min(s, room / ext));
+    pm = Math.min(ext * s, W * .4); pic = { x: pm, y: 0, w: W - 2 * pm, h: H };
+  }
+  const at = (c) => {
+    const [x, y, w, h] = c.r, ax = mode === "l" ? anchorX(c, L) : c.an[0], ay = c.an[1];
+    const ox = ax === "leading" ? 0 : ax === "trailing" ? W - L.w * s : (W - L.w * s) / 2;
+    const oy = ay === "top" ? 0 : ay === "bottom" ? svgH - L.h * s : (svgH - L.h * s) / 2;
+    return { x: ox + x * s, y: oy + y * s, w: w * s, h: h * s };
+  };
+  return { L, mode, s, W, H: svgH, top, pm, pic, at };
+}
+// Each control as the touch router wants it, worked out once per layout (never per touch).
+function skinRects(plan) {
+  const s = plan.s;
+  return plan.L.ctl.map((c, i) => {
+    const f = plan.at(c), e = c.hit, a = c.a || 0, t = -a * Math.PI / 180;
+    let inMask = 0; for (const n of c.in || []) inMask |= 1 << BUTTON_BITS[n.toUpperCase()];
+    return { i, c, f, k: c.k === "button" ? 0 : c.k === "dpad" ? 1 : 2, shape: c.s, skip: !!(c.hidden && c.k === "button"), inMask,
+      hit: { x: f.x - e[1] * s, y: f.y - e[0] * s, w: f.w + (e[1] + e[3]) * s, h: f.h + (e[0] + e[2]) * s },
+      cx: f.x + f.w / 2, cy: f.y + f.h / 2, rot: a !== 0, cos: Math.cos(t), sin: Math.sin(t) };
+  });
+}
+
+// ----- touch routing (the app's TouchRouter, in pixels). Allocation-free: results go into buffers made once per layout. -----
+function skinContains(r, shape, x, y) {
+  if (x < r.x || x > r.x + r.w || y < r.y || y > r.y + r.h) return false;
+  if (shape === "circle") { const dx = (x - r.x - r.w / 2) / (r.w / 2), dy = (y - r.y - r.h / 2) / (r.h / 2); return dx * dx + dy * dy <= 1; }
+  if (shape === "capsule") {
+    const rad = Math.min(r.w, r.h) / 2;
+    if (r.w >= r.h) { const lo = r.x + rad, hi = r.x + r.w - rad; if (x >= lo && x <= hi) return true; const cx = x < lo ? lo : hi; return Math.hypot(x - cx, y - r.y - r.h / 2) <= rad; }
+    const lo = r.y + rad, hi = r.y + r.h - rad; if (y >= lo && y <= hi) return true; const cy = y < lo ? lo : hi; return Math.hypot(x - r.x - r.w / 2, y - cy) <= rad;
+  }
+  return true;
+}
+function skinHit(R, px, py) {
+  let x = px, y = py;
+  if (R.rot) { const dx = px - R.cx, dy = py - R.cy; x = R.cx + dx * R.cos - dy * R.sin; y = R.cy + dx * R.sin + dy * R.cos; }
+  return skinContains(R.hit, R.shape, x, y);
+}
+function skinControlAt(rects, px, py) {
+  let best = -1, bd = 1e9;
+  for (let i = 0; i < rects.length; i++) {
+    const R = rects[i]; if (R.skip || !skinHit(R, px, py)) continue;
+    const d = Math.hypot(px - R.cx, py - R.cy); if (d < bd) { bd = d; best = i; }
+  }
+  return best;
+}
+// 8-way D-pad direction from a point as a bit mask over DIRS; the centre dead zone registers nothing.
+function skinDirs(px, py, f) {
+  const dx = (px - f.x - f.w / 2) / (f.w / 2), dy = (py - f.y - f.h / 2) / (f.h / 2);
+  if (Math.hypot(dx, dy) < DEAD) return 0;
+  const a = Math.atan2(dy, dx), c = Math.cos(a), s2 = Math.sin(a); let m = 0;
+  if (c > .38) m |= 8; else if (c < -.38) m |= 4;
+  if (s2 > .38) m |= 2; else if (s2 < -.38) m |= 1;
+  return m;
+}
+const _stick = [0, 0];
+function skinStick(px, py, f) {
+  _stick[0] = _stick[1] = 0;
+  const rad = Math.min(f.w, f.h) / 2; if (rad <= 0) return _stick;
+  let dx = (px - f.x - f.w / 2) / rad, dy = (py - f.y - f.h / 2) / rad; const m = Math.hypot(dx, dy);
+  if (m > 1) { dx /= m; dy /= m; } const mag = Math.min(m, 1);
+  if (mag <= DEAD) return _stick;
+  const k = m > 0 ? (mag - DEAD) / (1 - DEAD) / mag : 0; _stick[0] = dx * k; _stick[1] = dy * k; return _stick;
+}
+function routeNew(n) { return { mask: 0, ax: [0, 0, 0, 0], pressed: 0, dirs: new Int8Array(n), ox: new Float32Array(n), oy: new Float32Array(n) }; }
+function routeClear(o) { o.mask = 0; o.ax[0] = o.ax[1] = o.ax[2] = o.ax[3] = 0; o.pressed = 0; o.dirs.fill(0); o.ox.fill(0); o.oy.fill(0); }
+// `touches` is an array of { x, y, cap } (cap = the stick a finger was captured by, or -1). One pass, O(fingers x controls), no allocation.
+function routeTouches(rects, touches, out) {
+  routeClear(out);
+  for (let n = 0; n < touches.length; n++) {
+    const t = touches[n], ci = t.cap >= 0 ? t.cap : skinControlAt(rects, t.x, t.y); if (ci < 0) continue;
+    const R = rects[ci], c = R.c;
+    if (R.k === 0) { out.mask |= R.inMask; out.pressed |= 1 << ci; }
+    else if (R.k === 1) {
+      const d = skinDirs(t.x, t.y, R.f);
+      if (d) { for (let b = 0; b < 4; b++) if (d & (1 << b)) out.mask |= 1 << DIR_BIT[b]; out.pressed |= 1 << ci; out.dirs[ci] |= d; }
+    } else {
+      let vx, vy;
+      if (c.dig) { const d = skinDirs(t.x, t.y, R.f); vx = d & 8 ? 1 : d & 4 ? -1 : 0; vy = d & 2 ? 1 : d & 1 ? -1 : 0; }
+      else { const v = skinStick(t.x, t.y, R.f); vx = v[0]; vy = v[1]; }
+      out.ox[ci] = vx; out.oy[ci] = vy;
+      const o = c.rs ? 2 : 0; out.ax[o] = Math.round(Math.max(-1, Math.min(1, vx)) * 32767); out.ax[o + 1] = Math.round(Math.max(-1, Math.min(1, vy)) * 32767);
+      if (c.m2d) { if (vx > .5) out.mask |= 128; else if (vx < -.5) out.mask |= 64; if (vy > .5) out.mask |= 32; else if (vy < -.5) out.mask |= 16; }
+      if (vx || vy) out.pressed |= 1 << ci;
+    }
+  }
+  return out;
+}
+// Did anything the pad draws or the host hears change? (Knob travel counts once it moves by a visible amount.)
+function routeSame(a, b) {
+  if (a.mask !== b.mask || a.pressed !== b.pressed) return false;
+  for (let i = 0; i < 4; i++) if (a.ax[i] !== b.ax[i]) return false;
+  for (let i = 0; i < a.dirs.length; i++) if (a.dirs[i] !== b.dirs[i] || Math.abs(a.ox[i] - b.ox[i]) > .02 || Math.abs(a.oy[i] - b.oy[i]) > .02) return false;
+  return true;
+}
+function routeCopy(from, to) { to.mask = from.mask; to.pressed = from.pressed; for (let i = 0; i < 4; i++) to.ax[i] = from.ax[i]; to.dirs.set(from.dirs); to.ox.set(from.ox); to.oy.set(from.oy); }
+
+// ----- what goes to the host, and when -----
+// Edges (a press or release) go out at once; sticks at most 30 a second; a held input repeats every 50 ms and an idle pad beats every 100 ms.
+// A backed-up uplink drops repeats, never an edge. `st` is { m, a0..a3, at }; returns whether to send now (and records it when it does).
+function sendDecide(st, m, a0, a1, a2, a3, now, buffered) {
+  const same = a0 === st.a0 && a1 === st.a1 && a2 === st.a2 && a3 === st.a3, moved = (a0 | a1 | a2 | a3) !== 0, since = now - st.at;
+  let go;
+  if (m !== st.m) go = true;
+  else if (!same) go = since > 33;
+  else go = since > 100 || ((m !== 0 || moved) && since > 50);
+  if (go && m === st.m && same && buffered > 16384) go = false;
+  if (go) { st.m = m; st.a0 = a0; st.a1 = a1; st.a2 = a2; st.a3 = a3; st.at = now; }
+  return go;
+}
+function inputMsg(q, m, a0, a1, a2, a3) {
+  return (a0 | a1 | a2 | a3) !== 0 ? '{"t":"in","q":' + q + ',"m":' + m + ',"a":[' + a0 + "," + a1 + "," + a2 + "," + a3 + "]}" : '{"t":"in","q":' + q + ',"m":' + m + "}";
+}
+// One frame of work for any number of events: the first call schedules `fn`, the rest until it has run do nothing.
+function coalesce(schedule, fn) { let waiting = false; return () => { if (waiting) return; waiting = true; schedule(() => { waiting = false; fn(); }); }; }
+// A haptic tick at most every 35 ms, however many fingers land together.
+function buzzOk(st, now) { if (now - st.at < 35) return false; st.at = now; return true; }
+
+// ----- the stall watchdog -----
+// A picture can stop while the connection stays up. If no frame is shown for STALL_MS, ask the host for a fresh keyframe (a big, costly
+// frame), with a back-off. Two things must never look like a stall: the page's own thread being blocked (the check ran late), and a burst
+// of input (`busy`): a keyframe is the heaviest thing the host can send, so asking for one while thumbs are busy only makes it worse.
+// A busy page is believed for STALL_BUSY_MS; a picture still frozen after that is asked about regardless.
+const STALL_MS = 700, STALL_BUSY_MS = 4000, WATCH_MS = 250;
+function stallStep(st, now, count, active, busy) {
+  if (!active || count !== st.count) {
+    const recovered = active && st.stalled; st.count = count; st.at = now; st.stalled = false; st.tries = 0; st.asked = 0;
+    return recovered ? "recovered" : "ok";
+  }
+  const since = now - st.at;
+  if (since < STALL_MS) return "ok";
+  if (busy && since < STALL_BUSY_MS) return "ok";
+  const first = !st.stalled; st.stalled = true;
+  const gap = Math.min(2000, 500 * 2 ** Math.min(st.tries, 2));
+  if (now - st.asked < gap) return first ? "relax" : "ok";
+  st.asked = now; st.tries++;
+  return first ? "ask+relax" : "ask";
+}
+// The watchdog's own timer ran far later than it asked to: the page was blocked, so frames it could not count prove nothing.
+function stallLate(st, last, now) { if (last && now - last > 3 * WATCH_MS) { st.at = now; return true; } return false; }
+
+// ----- small decisions -----
+function resolveDebug(search, stored) { const v = new URLSearchParams(search).get("debug"); return v === "1" ? true : v === "0" ? false : stored === "1"; }
+// The page's own full screen, on the standard or the prefixed API. `doc` is the document, injected so a test can pass a fake.
+function fullscreenApi(doc) {
+  const el = doc.documentElement;
+  const enter = el.requestFullscreen || el.webkitRequestFullscreen, exit = doc.exitFullscreen || doc.webkitExitFullscreen;
+  return { can: !!enter, active: () => !!(doc.fullscreenElement || doc.webkitFullscreenElement),
+    toggle() { const on = !!(doc.fullscreenElement || doc.webkitFullscreenElement); const r = on ? exit && exit.call(doc) : enter && enter.call(el, { navigationUI: "hide" }); return r; } };
+}
+// </pure>
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
 const hash = new URLSearchParams(location.hash.slice(1));
 const ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
 const FPS_HINT = 60;
-const BUTTON_BITS = { B:0, Y:1, SELECT:2, START:3, UP:4, DOWN:5, LEFT:6, RIGHT:7, A:8, X:9, L:10, R:11, L2:12, R2:13, L3:14, R3:15 };
 // Per-system layouts: which face/shoulder buttons exist. The host sends one name in the seat message.
 const LAYOUTS = {
   nes:     { face: ["B","A"], sh: [] },
@@ -175,11 +358,13 @@ const KEYS = { ArrowUp:4, KeyW:4, ArrowDown:5, KeyS:5, ArrowLeft:6, KeyA:6, Arro
   KeyZ:0, KeyJ:0, KeyX:8, KeyK:8, KeyC:1, KeyU:1, KeyV:9, KeyI:9, KeyE:10, KeyR:11, Enter:3, ShiftLeft:2, ShiftRight:2, Space:8 };
 
 const S = { gid: Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join(""), ws:null, myId:-1, hostId:-1, pc:null, ctl:null, inp:null, seat:-1, layout:"generic", rtt:-1, mask:0, seq:0, held:new Set(), padMask:0, kbMask:0, touchMask:0, gpMask:0,
-  ax:[0,0,0,0], kbAx:[0,0,0,0], touchAx:[0,0,0,0], gpAx:[0,0,0,0], spec:null, games:[], covers:new Map(), asking:new Set(), system:"", telemetry:new Map(), lat:[], frameLat:[], inputLat:[], pending:new Map(), live:false, started:0, lastBytes:0, lastT:0, kbps:0, fps:0, frames:0, lastFrames:0, secret:"", code:"", name:"", stage:"idle", relay:null };
+  ax:[0,0,0,0], kbAx:[0,0,0,0], touchAx:[0,0,0,0], gpAx:[0,0,0,0], spec:null, games:[], covers:new Map(), asking:new Set(), system:"", telemetry:new Map(), lat:[], frameLat:[], inputLat:[], pending:new Map(), live:false, started:0, lastBytes:0, lastT:0, kbps:0, fps:0, frames:0, lastFrames:0, secret:"", code:"", name:"", stage:"idle", relay:null, debug:false, gpPresent:false, lastInput:0, watchAt:0 };
 window.__seat = S;
 
 function setErr(t) { $("jerr").textContent = t || ""; }
-function veil(t) { $("veil").style.display = t ? "flex" : "none"; if (t) $("veil").textContent = t; }
+let veilText = null;
+// Only touches the page when what it shows changes (the stats timer calls this every second).
+function veil(t) { const k = t || ""; if (k === veilText) return; veilText = k; $("veil").style.display = t ? "flex" : "none"; if (t) $("veil").textContent = t; }
 
 $("code").value = (q.get("c") || "").toUpperCase();
 $("name").value = localStorage.getItem("seat.name") || "";
@@ -196,7 +381,7 @@ $("go").onclick = () => {
   S.code = $("code").value.trim().toUpperCase(); S.name = ($("name").value.trim() || "Player").slice(0, 20);
   if (!/^[A-Z0-9]{4,8}$/.test(S.code)) { setErr("That invite code doesn't look right."); return; }
   try { localStorage.setItem("seat.name", S.name); } catch {}
-  setErr(""); $("join").style.display = "none"; $("stage").style.display = "flex";
+  setErr(""); $("join").style.display = "none"; $("stage").style.display = "grid"; document.body.classList.add("joined");
   // Autoplay needs this gesture: prime audio now.
   $("v").muted = false; $("v").play().catch(() => {});
   try { const AC = window.AudioContext || window.webkitAudioContext; if (AC) { S.ac = new AC(); S.ac.resume(); } } catch {}   // iOS Safari: an audio context made in this tap keeps the page allowed to make sound
@@ -271,7 +456,7 @@ async function makeOffer() {
   };
   pc.onconnectionstatechange = () => {
     const s = pc.connectionState;
-    if (s === "connected") { S.live = true; clearTimeout(S.connectTimer); try { S.ws.close(); } catch {} veil(""); document.body.classList.add("live"); if ($("fs")) $("fs").style.display = "block"; S.stage = "live"; startStats(); watchStall(); }
+    if (s === "connected") { S.live = true; clearTimeout(S.connectTimer); try { S.ws.close(); } catch {} veil(""); document.body.classList.add("live"); S.stage = "live"; startStats(); watchStall(); }
     if ((s === "failed" || s === "closed") && S.stage !== "failed") fail(S.live ? (S.hostPaused ? "Your friend left Parlor for a while and the connection ended. When they are back in the game, tap Try again." : "The connection dropped.") : "Couldn't connect directly. Some networks block this kind of connection. Try another network or Wi-Fi.");
     if (s === "disconnected" && S.live) veil("Connection hiccup...");
     if (s === "connected") veil("");
@@ -284,7 +469,7 @@ async function makeOffer() {
 function fail(msg) {
   if (S.stage === "failed") return; S.stage = "failed"; S.live = false;
   try { S.pc && S.pc.close(); } catch {} try { S.ws && S.ws.close(); } catch {}
-  veil(msg); $("hud").innerHTML = ""; $("tools").style.display = "none"; $("crt").style.display = "none"; closeLibrary();
+  veil(msg); $("more").style.display = "none"; closeMenu(); $("crt").style.display = "none"; closeLibrary();
   $("veil").innerHTML = ""; const p = document.createElement("div"); p.textContent = msg; $("veil").appendChild(p);
   const b = document.createElement("button"); b.textContent = "Try again"; b.style.marginTop = "12px"; b.style.pointerEvents = "auto"; b.onclick = () => location.reload(); $("veil").appendChild(b);
   $("veil").style.flexDirection = "column"; $("veil").style.pointerEvents = "auto";
@@ -293,14 +478,14 @@ function fail(msg) {
 // ---------- control channel ----------
 function onCtl(txt) {
   let m; try { m = JSON.parse(txt); } catch { return; }
-  if (m.t === "seat") { S.msg = m; S.seat = m.seat; S.layout = LAYOUTS[m.layout] ? m.layout : "generic"; S.title = m.title || ""; S.spec = m.pad || null; $("games").style.display = m.lib ? "block" : "none"; if (!m.lib) closeLibrary(); else if ($("lib").classList.contains("on")) askLibrary(); buildPad(); S.hud = true; if (m.title) $("tag").textContent = m.title; renderHud(); }
+  if (m.t === "seat") { S.msg = m; S.seat = m.seat; S.layout = LAYOUTS[m.layout] ? m.layout : "generic"; S.title = m.title || ""; S.spec = m.pad || null; $("games").hidden = !m.lib; if (!m.lib) closeLibrary(); else if ($("lib").classList.contains("on")) askLibrary(); buildPad(); S.hud = true; if (m.title) $("tag").textContent = m.title; setChip(); hudUpdate(); }
   else if (m.t === "pong") { S.rtt = performance.now() - m.ts; S.lat.push(S.rtt); if (S.lat.length > 30) S.lat.shift(); steadyBuffer(); }
   else if (m.t === "lib") onLibrary(m);
   else if (m.t === "cover") onCover(m);
   else if (m.t === "picked") asked("Asked your friend to play " + m.title);
   else if (m.t === "kick") fail("You were removed from the game.");
   else if (m.t === "bye") fail(m.why || "The host ended the session.");
-  else if (m.t === "note") { S.note = m.text; renderHud(); }
+  else if (m.t === "note") { S.note = m.text; if (m.text) asked(m.text); }
   else if (m.t === "paused") hostPaused(m.text);
   else if (m.t === "resumed") hostResumed();
 }
@@ -312,17 +497,47 @@ function steadyBuffer() {
 }
 function pingLoop() { if (S.ctl && S.ctl.readyState === "open") S.ctl.send(JSON.stringify({ t: "ping", ts: performance.now() })); }
 
+// ---------- connection details (debug) ----------
+// Off unless switched on: from the Menu, by pressing and holding the player chip, or with ?debug=1 in the link (the Android app passes it). While off, none
+// of the telemetry below runs, so the numbers cost the picture nothing.
+let debugStored = null; try { debugStored = localStorage.getItem("seat.debug"); } catch {}
+function setDebug(on, persist) {
+  S.debug = !!on; document.body.classList.toggle("debug", S.debug);
+  const b = $("dbgbtn"); b.classList.toggle("sel", S.debug); b.setAttribute("aria-pressed", S.debug);
+  if (persist) { try { localStorage.setItem("seat.debug", S.debug ? "1" : "0"); } catch {} }
+  if (S.debug) { watchFrames(); hudUpdate(); }
+}
+let chipTimer = 0;
+$("chip").addEventListener("pointerdown", () => { clearTimeout(chipTimer); chipTimer = setTimeout(() => { setDebug(!S.debug, true); asked(S.debug ? "Connection details on" : "Connection details off"); }, 600); });
+for (const ev of ["pointerup", "pointercancel", "pointerleave"]) $("chip").addEventListener(ev, () => clearTimeout(chipTimer));
+$("chip").addEventListener("contextmenu", (e) => e.preventDefault());
+function setChip() {
+  const c = $("chip"), watching = S.seat < 0 && !!S.msg, t = S.seat >= 0 ? "Player " + (S.seat + 1) : watching ? "Watching" : "Connecting";
+  if (c.textContent !== t) c.textContent = t; c.classList.toggle("spec", watching);
+}
+const hudPut = (id, text) => { const e = $(id); if (e.textContent !== text) e.textContent = text; e.hidden = !text; };
+function hudUpdate() {
+  if (!S.debug) return;
+  const rtt = pct(S.lat, .5);
+  hudPut("h-ping", rtt >= 0 ? Math.round(rtt) + " ms ping" : ""); $("h-ping").className = rtt > 150 ? "warn" : "";
+  hudPut("h-fps", S.fps + " fps"); $("h-fps").className = S.fps && S.fps < 25 ? "warn" : "";
+  hudPut("h-mbps", (S.kbps / 1000).toFixed(1) + " Mbps");
+  $("h-loss").hidden = !(S.recvd && S.lost / (S.lost + S.recvd) > 0.02); $("h-stall").hidden = !S.stalled;
+}
+
 // ---------- video frame telemetry (spike + debug HUD) ----------
 function onTelemetry(txt) {
+  if (!S.debug) return;
   let m; try { m = JSON.parse(txt); } catch { return; }
   if (m.t !== "f") return;
   S.telemetry.set(m.r, { w: m.w, a: m.a }); // rtp90k -> host wall ms + last input seq it had applied
   if (S.telemetry.size > 240) S.telemetry.delete(S.telemetry.keys().next().value);
 }
 function watchFrames() {
-  const v = $("v"); if (!v.requestVideoFrameCallback) return;
+  const v = $("v"); if (!S.debug || !v.requestVideoFrameCallback || S.rvfcOn) return; S.rvfcOn = true;
   const cb = (now, meta) => {
-    S.frames++; S.rvfc = true;
+    if (!S.debug) { S.rvfcOn = false; return; }
+    S.frames++;
     const tm = S.telemetry.get(meta.rtpTimestamp);
     if (tm) {
       const disp = performance.timeOrigin + (meta.expectedDisplayTime || now);
@@ -337,112 +552,104 @@ function watchFrames() {
 const pct = (a, p) => { if (!a.length) return -1; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(s.length * p))]; };
 S.summary = () => ({ rttMs: pct(S.lat, .5), frameMs: { p50: pct(S.frameLat, .5), p95: pct(S.frameLat, .95), n: S.frameLat.length }, inputMs: { p50: pct(S.inputLat, .5), p95: pct(S.inputLat, .95), n: S.inputLat.length }, fps: S.fps, kbps: S.kbps, seat: S.seat, layout: S.layout, stage: S.stage });
 
-async function startStats() {
-  setInterval(async () => {
+// Once a second: the picture's frame rate (cheap) and the "waiting for your friend" veil. The full transport statistics (getStats builds a
+// large report on the page's thread) are read only while connection details are on.
+function startStats() {
+  if (S.statsTimer) return;
+  S.statsTimer = setInterval(async () => {
     if (!S.pc) return;
-    const st = await S.pc.getStats(); let bytes = 0, lost = 0, recvd = 0, jb = 0, dec = 0, audio = 0, nack = 0;
-    st.forEach((r) => { if (r.type === "inbound-rtp") { bytes += r.bytesReceived; if (r.kind === "video") { lost = r.packetsLost; recvd = r.packetsReceived; jb = r.jitterBufferDelay && r.jitterBufferEmittedCount ? r.jitterBufferDelay / r.jitterBufferEmittedCount * 1000 : 0; dec = r.framesDecoded; nack = r.nackCount || 0; } else audio = r.audioLevel ?? audio; } });
-    const now = performance.now();
-    if (S.lastT) { S.kbps = Math.round((bytes - S.lastBytes) * 8 / (now - S.lastT)); S.fps = Math.round((shownFrames() - S.lastFrames) * 1000 / (now - S.lastT)); }
-    if (!S.frames && !$("v").videoWidth && !S.hostPaused) veil("You're in. Waiting for your friend to start the game..."); else if (S.pc.connectionState === "connected") veil("");
-    fitCrt();
-    S.lastBytes = bytes; S.lastT = now; S.lastFrames = shownFrames(); S.lost = lost; S.recvd = recvd; S.jb = Math.round(jb); S.nack = nack; S.audioLevel = audio;
-    renderHud();
+    const now = performance.now(), frames = shownFrames(), v = $("v");
+    if (S.lastT) S.fps = Math.round((frames - S.lastFrames) * 1000 / (now - S.lastT));
+    S.lastT = now; S.lastFrames = frames;
+    if (!frames && !v.videoWidth && !S.hostPaused) veil("You're in. Waiting for your friend to start the game..."); else if (S.pc.connectionState === "connected") veil("");
+    if (!S.debug) return;
+    const st = await S.pc.getStats(); let bytes = 0, lost = 0, recvd = 0, jb = 0, audio = 0, nack = 0;
+    st.forEach((r) => { if (r.type === "inbound-rtp") { bytes += r.bytesReceived; if (r.kind === "video") { lost = r.packetsLost; recvd = r.packetsReceived; jb = r.jitterBufferDelay && r.jitterBufferEmittedCount ? r.jitterBufferDelay / r.jitterBufferEmittedCount * 1000 : 0; nack = r.nackCount || 0; } else audio = r.audioLevel ?? audio; } });
+    const t = performance.now();
+    if (S.statT) S.kbps = Math.round((bytes - S.lastBytes) * 8 / (t - S.statT));
+    S.statT = t; S.lastBytes = bytes; S.lost = lost; S.recvd = recvd; S.jb = Math.round(jb); S.nack = nack; S.audioLevel = audio;
+    hudUpdate();
   }, 1000);
 }
 // ---------- stall watchdog ----------
 // A picture can stop while the connection stays up (a lost keyframe, a decoder that waits for one, a host whose picture has been still
 // for a while). If no frame has been shown for STALL_MS while connected, ask the host for a fresh keyframe over the control channel
 // (older hosts ignore the message; the browser's own PLI still goes out), give the jitter buffer some room, and keep asking with a
-// back-off until frames flow again. `stallStep` is the whole decision, kept pure so it can be tested without a connection.
-const STALL_MS = 700;
-function stallStep(st, now, count, active) {
-  if (!active || count !== st.count) {
-    const recovered = active && st.stalled; st.count = count; st.at = now; st.stalled = false; st.tries = 0; st.asked = 0;
-    return recovered ? "recovered" : "ok";
-  }
-  if (now - st.at < STALL_MS) return "ok";
-  const first = !st.stalled; st.stalled = true;
-  const gap = Math.min(2000, 500 * 2 ** Math.min(st.tries, 2));
-  if (now - st.asked < gap) return first ? "relax" : "ok";
-  st.asked = now; st.tries++;
-  return first ? "ask+relax" : "ask";
-}
+// back-off until frames flow again. `stallStep` (above, pure) is the whole decision. Two things never count as a stall: this page's own
+// thread being blocked (frames are counted by the video element, not by callbacks on this thread, so a busy page still sees them; and a
+// check that runs late is thrown away), and a burst of input, since a keyframe is the costliest thing the host can send.
 const stall = { count: -1, at: 0, stalled: false, tries: 0, asked: 0 };
+// Frames the video element has put on screen: counted by the browser's compositor, so they keep counting while this page's thread is busy
+// (a requestVideoFrameCallback tally would lose every frame that finished while a handler ran, and read as 0-1 fps exactly when input is heaviest).
 function shownFrames() {
-  const v = $("v"); if (S.rvfc) return S.frames;
-  const q = v.getVideoPlaybackQuality && v.getVideoPlaybackQuality(); return q ? q.totalVideoFrames : v.currentTime;
+  const v = $("v"), q = v.getVideoPlaybackQuality && v.getVideoPlaybackQuality();
+  if (q && q.totalVideoFrames > 0) return q.totalVideoFrames;
+  return S.frames || v.currentTime;
 }
 function watchStall() {
   if (S.watchTimer) return;
   S.watchTimer = setInterval(() => {
     const now = performance.now(), v = $("v");
-    const active = S.live && S.stage === "live" && !document.hidden && !S.hostPaused && (S.frames > 0 || v.videoWidth > 0);
-    const act = stallStep(stall, now, shownFrames(), active);
+    const late = stallLate(stall, S.watchAt, now); S.watchAt = now; if (late) return;
+    const frames = shownFrames();
+    const active = S.live && S.stage === "live" && !document.hidden && !S.hostPaused && (frames > 0 || v.videoWidth > 0);
+    const act = stallStep(stall, now, frames, active, now - S.lastInput < 1500);
     if (act === "ok") return;
-    if (act === "recovered") { S.stalled = false; S.buffer = undefined; steadyBuffer(); renderHud(); return; }
-    if (act.includes("relax")) { S.stalled = true; for (const r of S.pc ? S.pc.getReceivers() : []) { try { r.jitterBufferTarget = 150; } catch {} try { r.playoutDelayHint = .15; } catch {} } renderHud(); }
+    if (act === "recovered") { S.stalled = false; S.buffer = undefined; steadyBuffer(); hudUpdate(); return; }
+    if (act.includes("relax")) { S.stalled = true; for (const r of S.pc ? S.pc.getReceivers() : []) { try { r.jitterBufferTarget = 150; } catch {} try { r.playoutDelayHint = .15; } catch {} } hudUpdate(); }
     if (act.includes("ask")) { ctl({ t: "key", why: "stall", ms: Math.round(now - stall.at) }); if (v.paused) v.play().catch(needTap); }
-  }, 250);
-}
-function renderHud() {
-  const h = $("hud"); h.innerHTML = "";
-  const add = (t, c) => { const s = document.createElement("span"); s.textContent = t; if (c) s.className = c; h.appendChild(s); };
-  if (S.seat >= 0) add("Player " + (S.seat + 1), "seat"); else add("Watching", "spec");
-  const rtt = pct(S.lat, .5); if (rtt >= 0) add(Math.round(rtt) + " ms ping", rtt > 150 ? "warn" : "");
-  add(S.fps + " fps", S.fps && S.fps < 25 ? "warn" : ""); add((S.kbps / 1000).toFixed(1) + " Mbps", "extra");
-  if (S.recvd && S.lost / (S.lost + S.recvd) > 0.02) add("lossy link", "warn extra");
-  if (S.stalled) add("picture stalled, asking for a new frame", "warn");
-  if (S.note) add(S.note, "warn");
+  }, WATCH_MS);
 }
 
 // ---------- input ----------
-// A tap can start and end between two animation frames; the latch keeps a press alive until it has been sent once.
-function combine() { return (S.kbMask | S.touchMask | S.gpMask | (S.latch || 0)) & 0xffff; }
-// Sticks: whichever source is pushed wins, per axis.
-function axes() { return [0,1,2,3].map((i) => S.touchAx[i] || S.gpAx[i] || S.kbAx[i] || 0); }
+// Everything between the input-path markers runs on every touch, key or frame while someone is playing. It reads no layout (no
+// getBoundingClientRect, no element queries, no clientWidth), builds no objects, arrays or strings beyond the message itself, writes no DOM
+// except the one control that changed, and moves of a finger are folded into one pass per frame. qa/seat-pure.mjs checks this block by text.
+// <input-path>
+const sendSt = { m: 0, a0: 0, a1: 0, a2: 0, a3: 0, at: -1e9 };
 function inputLoop() {
-  let last = "", lastSent = 0;
+  if (S.inputRunning) return; S.inputRunning = true;
   const tick = () => {
     if (S.stage === "failed") return;
-    pollGamepad();
-    const m = combine(), a = axes(), moved = a.some((v) => v), key = m + ":" + a, now = performance.now();
-    // Sticks move all the time: cap their updates at 30 a second so a weak uplink is not flooded.
-    const changed = key !== last && (m !== +last.split(":")[0] || now - lastSent > 33);
-    if (S.seat >= 0 && S.inp && S.inp.readyState === "open" && (changed || now - lastSent > 100 || ((m || moved) && now - lastSent > 50))) {
-      S.seq++; if (key !== last) S.pending.set(S.seq, performance.timeOrigin + now);
-      if (S.pending.size > 100) S.pending.delete(S.pending.keys().next().value);
-      S.inp.send(JSON.stringify(moved ? { t: "in", q: S.seq, m, a } : { t: "in", q: S.seq, m }));
-      last = key; lastSent = now; S.latch = 0;
+    if (S.gpPresent) pollGamepad();
+    const m = (S.kbMask | S.touchMask | S.gpMask | (S.latch || 0)) & 0xffff, now = performance.now();
+    const a0 = S.touchAx[0] || S.gpAx[0] || S.kbAx[0] || 0, a1 = S.touchAx[1] || S.gpAx[1] || S.kbAx[1] || 0, a2 = S.touchAx[2] || S.gpAx[2] || S.kbAx[2] || 0, a3 = S.touchAx[3] || S.gpAx[3] || S.kbAx[3] || 0;
+    if (S.seat >= 0 && S.inp && S.inp.readyState === "open") {
+      const edge = S.debug && (m !== sendSt.m || a0 !== sendSt.a0 || a1 !== sendSt.a1 || a2 !== sendSt.a2 || a3 !== sendSt.a3);
+      if (sendDecide(sendSt, m, a0, a1, a2, a3, now, S.inp.bufferedAmount)) {
+        S.seq++; if (edge) { S.pending.set(S.seq, performance.timeOrigin + now); if (S.pending.size > 100) S.pending.delete(S.pending.keys().next().value); }
+        S.inp.send(inputMsg(S.seq, m, a0, a1, a2, a3)); S.latch = 0;
+      }
     }
     requestAnimationFrame(tick);
   };
   tick();
 }
 const axis = (v) => Math.abs(v) < .15 ? 0 : Math.round(Math.max(-1, Math.min(1, v)) * 32767);
+const GP_MAP = [[0,0],[1,8],[2,1],[3,9],[4,10],[5,11],[6,12],[7,13],[8,2],[9,3],[10,14],[11,15],[12,4],[13,5],[14,6],[15,7]];
 function pollGamepad() {
-  let m = 0, a = [0,0,0,0]; const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-  for (const p of pads) { if (!p || !p.connected) continue;
-    const b = (i) => p.buttons[i] && p.buttons[i].pressed;
-    const map = [[0,0],[1,8],[2,1],[3,9],[4,10],[5,11],[6,12],[7,13],[8,2],[9,3],[10,14],[11,15],[12,4],[13,5],[14,6],[15,7]];
-    for (const [i, bit] of map) if (b(i)) m |= 1 << bit;
+  let m = 0, any = false; S.gpAx[0] = S.gpAx[1] = S.gpAx[2] = S.gpAx[3] = 0;
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (let n = 0; n < pads.length; n++) { const p = pads[n]; if (!p || !p.connected) continue;
+    for (let k = 0; k < GP_MAP.length; k++) { const b = p.buttons[GP_MAP[k][0]]; if (b && b.pressed) m |= 1 << GP_MAP[k][1]; }
     const ax = p.axes[0] || 0, ay = p.axes[1] || 0;
-    if (S.spec && S.spec.ls) { a[0] = axis(ax); a[1] = axis(ay); }
+    if (S.spec && S.spec.ls) { S.gpAx[0] = axis(ax); S.gpAx[1] = axis(ay); }
     else { if (ax < -.5) m |= 1 << 6; if (ax > .5) m |= 1 << 7; if (ay < -.5) m |= 1 << 4; if (ay > .5) m |= 1 << 5; }
-    if (S.spec && S.spec.rs) { a[2] = axis(p.axes[2] || 0); a[3] = axis(p.axes[3] || 0); }
-    break; }
-  S.gpMask = m; S.gpAx = a;
+    if (S.spec && S.spec.rs) { S.gpAx[2] = axis(p.axes[2] || 0); S.gpAx[3] = axis(p.axes[3] || 0); }
+    any = true; break; }
+  S.gpMask = m; if (m || S.gpAx[0] || S.gpAx[1] || S.gpAx[2] || S.gpAx[3]) S.lastInput = performance.now(); return any;
 }
+// </input-path>
 // With an analog stick, the arrows are the stick (WASD stays the d-pad); with a second one, IJKL is it.
 const STICK_KEYS = { ArrowLeft:[0,-1], ArrowRight:[0,1], ArrowUp:[1,-1], ArrowDown:[1,1], KeyJ:[2,-1], KeyL:[2,1], KeyI:[3,-1], KeyK:[3,1] };
 function stickKey(code) { const k = STICK_KEYS[code]; if (!k || !S.spec) return null; return (k[0] < 2 ? S.spec.ls : S.spec.rs) ? k : null; }
-addEventListener("keydown", (e) => { if (e.target.tagName === "INPUT") return; const st = stickKey(e.code);
+addEventListener("keydown", (e) => { if (e.target.tagName === "INPUT") return; const st = stickKey(e.code); S.lastInput = performance.now();
   if (st) { S.kbAx[st[0]] = st[1] * 32767; e.preventDefault(); return; }
   const b = KEYS[e.code]; if (b === undefined) return; S.kbMask |= 1 << b; e.preventDefault(); });
-addEventListener("keyup", (e) => { if (e.target.tagName === "INPUT") return; const st = stickKey(e.code);
+addEventListener("keyup", (e) => { if (e.target.tagName === "INPUT") return; const st = stickKey(e.code); S.lastInput = performance.now();
   if (st) { S.kbAx[st[0]] = 0; e.preventDefault(); return; }
   const b = KEYS[e.code]; if (b === undefined) return; S.kbMask &= ~(1 << b); e.preventDefault(); });
-function release() { S.kbMask = 0; S.touchMask = 0; S.kbAx = [0,0,0,0]; S.touchAx = [0,0,0,0]; try { skinReleaseAll(); } catch {} }
+function release() { S.kbMask = 0; S.touchMask = 0; S.kbAx.fill(0); S.touchAx.fill(0); try { skinReleaseAll(); } catch {} try { genericReleaseAll(); } catch {} }
 addEventListener("blur", release);
 
 // Older hosts send only a layout name: draw that with the same builder.
@@ -458,10 +665,12 @@ const down = new Map(), sticks = new Map();
 const parlorHaptic = () => window.webkit?.messageHandlers?.parlorHaptic;
 let hapticsPref = null; try { const v = localStorage.getItem("seat.haptics"); if (v !== null) hapticsPref = v === "1"; } catch {}
 const hapticsOn = () => window.__parlorHaptics !== false && (hapticsPref === null ? true : hapticsPref);
-function buzz() { if (!hapticsOn()) return; const h = parlorHaptic(); if (h) h.postMessage("tap"); else navigator.vibrate?.(12); }
+const buzzSt = { at: -1e9 };
+// One tick at most every 35 ms however many fingers land together (each is a call out of the page: to the app, or to the phone's vibrator).
+function buzz() { if (!hapticsOn() || !buzzOk(buzzSt, performance.now())) return; const h = parlorHaptic(); if (h) h.postMessage("tap"); else navigator.vibrate?.(12); }
 function syncHaptics() {
   const b = $("hapbtn"), can = !!(parlorHaptic() || navigator.vibrate), app = window.__parlorHaptics === false;
-  b.style.display = can ? "inline-block" : "none"; b.disabled = app;
+  b.hidden = !can; b.disabled = app;
   b.textContent = app ? "Haptics off in Parlor" : hapticsOn() ? "Haptics on" : "Haptics off";
   b.classList.toggle("sel", hapticsOn()); b.setAttribute("aria-pressed", hapticsOn());
 }
@@ -470,7 +679,7 @@ syncHaptics();
 function buildPad() {
   const pad = $("pad"); pad.innerHTML = ""; pad.classList.add("auto"); pad.classList.remove("on", "skin");
   down.clear(); sticks.clear(); release();
-  S.skinOn = false; S.skinWanted = null; document.body.classList.remove("skinp", "skinl"); document.body.style.background = "";
+  S.skinOn = false; S.skinWanted = null; document.body.classList.remove("skinp", "skinl"); document.body.style.background = ""; setPm(0);
   if (S.seat < 0) return;
   // This system's own controller (from skins.json); anything the file does not cover keeps the generic pad below.
   const key = skinFor(S.msg || {});
@@ -484,6 +693,35 @@ function buildPad() {
     return;
   }
   buildGenericPad();
+}
+// The generic pad's touch handling. Rectangles are measured once per layout (at the first press after a resize), never while a finger moves.
+const gen = { btns: null, stk: null, pos: new Map() };
+function genMeasure() {
+  const pad = $("pad");
+  gen.btns = [...pad.querySelectorAll(".pb")].map((el) => { const r = el.getBoundingClientRect(); return { el, bit: +el.dataset.b, x0: r.left, y0: r.top, x1: r.right, y1: r.bottom, on: el.classList.contains("on") }; });
+  gen.stk = new Map([...pad.querySelectorAll(".stick")].map((el) => { const r = el.getBoundingClientRect(); return [el, { el, i: +el.dataset.ax, cx: r.left + r.width / 2, cy: r.top + r.height / 2, half: r.width / 2 }]; }));
+}
+function genRefresh() {
+  let m = 0;
+  for (const b of gen.btns) { let on = false; for (const e of down.values()) if (e === b.el) { on = true; break; } if (on !== b.on) { b.on = on; b.el.classList.toggle("on", on); } if (on) m |= 1 << b.bit; }
+  S.touchMask = m; S.latch = (S.latch || 0) | m;
+}
+function genStick(r, px, py) {
+  let x = (px - r.cx) / (r.half * .75), y = (py - r.cy) / (r.half * .75);
+  const len = Math.hypot(x, y); if (len > 1) { x /= len; y /= len; }
+  S.touchAx[r.i] = axis(x); S.touchAx[r.i + 1] = axis(y);
+  r.el.firstChild.style.transform = "translate(" + x * 60 + "%," + y * 60 + "%)"; r.el.classList.add("on");
+}
+function genMove(p, id) {
+  const st = sticks.get(id); if (st) { genStick(gen.stk.get(st), p.x, p.y); return; }
+  if (!down.has(id)) return;
+  for (const b of gen.btns) if (p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1) { if (b.el !== down.get(id)) { down.set(id, b.el); genRefresh(); buzz(); } return; }
+}
+const genSoon = coalesce((f) => requestAnimationFrame(f), () => gen.pos.forEach(genMove));
+function genReleaseAll() {
+  if (!down.size && !sticks.size) return;
+  for (const st of sticks.values()) { st.firstChild.style.transform = ""; st.classList.remove("on"); }
+  down.clear(); sticks.clear(); gen.pos.clear(); S.touchAx.fill(0); if (gen.btns) genRefresh();
 }
 function buildGenericPad() {
   const pad = $("pad"); pad.innerHTML = ""; pad.classList.add("auto", "on");
@@ -508,28 +746,24 @@ function buildGenericPad() {
   if (P.start) mid.appendChild(mk(P.start.toUpperCase(), 3));
   pad.append(left, mid, right);
   S.faceWidth = maxX - minX; fitPad();
-  const refresh = () => { let m = 0; for (const e of pad.querySelectorAll(".pb")) { const on = [...down.values()].includes(e); e.classList.toggle("on", on); if (on) m |= 1 << +e.dataset.b; } S.touchMask = m; S.latch = (S.latch || 0) | m; };
-  const push = (e, st) => {
-    const r = st.getBoundingClientRect(), half = r.width / 2;
-    let x = (e.clientX - r.left - half) / (half * .75), y = (e.clientY - r.top - half) / (half * .75);
-    const len = Math.hypot(x, y); if (len > 1) { x /= len; y /= len; }
-    const i = +st.dataset.ax; S.touchAx[i] = axis(x); S.touchAx[i + 1] = axis(y);
-    st.firstChild.style.transform = "translate(" + x * 60 + "%," + y * 60 + "%)"; st.classList.add("on");
-  };
+  gen.btns = null; gen.pos.clear();
   pad.onpointerdown = (e) => {
-    const st = e.target.closest(".stick"), b = e.target.closest(".pb"); if (!st && !b) return;
+    const stEl = e.target.closest(".stick"), b = e.target.closest(".pb"); if (!stEl && !b) return;
+    S.lastInput = performance.now(); if (!gen.btns) genMeasure();
     pad.setPointerCapture?.(e.pointerId); e.preventDefault();
-    if (st) { sticks.set(e.pointerId, st); push(e, st); buzz(); } else { down.set(e.pointerId, b); refresh(); buzz(); }
+    if (stEl) { sticks.set(e.pointerId, stEl); genStick(gen.stk.get(stEl), e.clientX, e.clientY); buzz(); } else { down.set(e.pointerId, b); genRefresh(); buzz(); }
   };
+  // Moves only record where the finger is; one pass per frame acts on them (no layout read: the rectangles were measured at the press).
   pad.onpointermove = (e) => {
-    const st = sticks.get(e.pointerId); if (st) { push(e, st); return; }
-    if (!down.has(e.pointerId)) return; const t = document.elementFromPoint(e.clientX, e.clientY)?.closest?.(".pb");
-    if (t && pad.contains(t) && t !== down.get(e.pointerId)) { down.set(e.pointerId, t); refresh(); buzz(); }
+    if (!sticks.has(e.pointerId) && !down.has(e.pointerId)) return;
+    let p = gen.pos.get(e.pointerId); if (!p) gen.pos.set(e.pointerId, p = { x: 0, y: 0 });
+    p.x = e.clientX; p.y = e.clientY; S.lastInput = performance.now(); genSoon();
   };
   const up = (e) => {
+    gen.pos.delete(e.pointerId);
     const st = sticks.get(e.pointerId);
     if (st) { const i = +st.dataset.ax; S.touchAx[i] = S.touchAx[i + 1] = 0; st.firstChild.style.transform = ""; st.classList.remove("on"); sticks.delete(e.pointerId); return; }
-    down.delete(e.pointerId); refresh();
+    down.delete(e.pointerId); if (gen.btns) genRefresh();
   };
   pad.onpointerup = up; pad.onpointercancel = up;
   // Touch devices always get the pad (an iPad with a trackpad reports a fine pointer); only a real controller replaces it.
@@ -537,12 +771,16 @@ function buildGenericPad() {
 }
 // The face cluster shrinks to its share of a narrow or short screen.
 function fitPad() {
+  gen.btns = null;
   const wide = innerWidth > innerHeight && innerHeight <= 520;
   // Portrait: what the d-pad and Select/Start leave over.
   const u = Math.max(34, Math.min(52, (innerWidth - 90) / 7));
   const room = wide ? Math.min(innerWidth * .24, 190) : Math.min(innerWidth, 640) - 3 * u - 122;
   document.documentElement.style.setProperty("--k", Math.min(1.1, room / (S.faceWidth || 160), wide ? innerHeight / 420 : 2).toFixed(3));
+  // Sideways, the two hands' columns take the margins and the picture sits between them.
+  if (!S.skinOn) { let pm = 0; const pad = $("pad"); if (skinLandscape() && pad.classList.contains("on")) for (const c of pad.querySelectorAll(".col")) pm = Math.max(pm, c.getBoundingClientRect().width + 6); setPm(pm); }
 }
+function setPm(px) { document.documentElement.style.setProperty("--pm", Math.round(px) + "px"); }
 addEventListener("resize", fitPad);
 
 // ---------- skin pad: each system's own controller, drawn from skins.json ----------
@@ -568,24 +806,6 @@ function skinFor(m) {
 const skinLandscape = () => matchMedia("(orientation:landscape) and (pointer:coarse) and (max-height:520px)").matches;
 const hexAlpha = (h) => h;   // SVG takes #RRGGBBAA directly
 
-// Geometry for the current window: the scale, and each control's rectangle in pixels (what hit testing and drawing both use).
-function skinGeometry(db, mode, W, H) {
-  const L = db[mode], bottomTop = Math.min(...L.ctl.map((c) => c.r[1]), ...L.decor.filter((d) => d.an[1] === "bottom").map((d) => d.r[1]));
-  let s, svgH = H;
-  if (mode === "p") {
-    const padH0 = L.h - bottomTop;
-    s = Math.max(.6, Math.min(W / L.w, (innerHeight * .5) / padH0, 1.6));
-    svgH = Math.ceil(padH0 * s + 6);
-  } else s = Math.max(.7, Math.min(H / L.h, W / L.w, 1.7));
-  const at = (c) => {
-    const [x, y, w, h] = c.r, an = c.an || ["center", "bottom"];
-    const ox = an[0] === "leading" ? 0 : an[0] === "trailing" ? W - L.w * s : (W - L.w * s) / 2;
-    const oy = an[1] === "top" ? 0 : an[1] === "bottom" ? svgH - L.h * s : (svgH - L.h * s) / 2;
-    return { x: ox + x * s, y: oy + y * s, w: w * s, h: h * s };
-  };
-  return { L, s, W, H: svgH, at };
-}
-
 function roundPoly(pts, k) {
   let d = "";
   pts.forEach((p, i) => {
@@ -601,7 +821,6 @@ function triPath(cx, cy, dx, dy, k) {
   const p = [[cx + dx * k, cy + dy * k], [cx - dx * k * .5 + dy * k * .8, cy - dy * k * .5 + dx * k * .8], [cx - dx * k * .5 - dy * k * .8, cy - dy * k * .5 - dx * k * .8]];
   return "M" + p.map((q) => q[0].toFixed(2) + " " + q[1].toFixed(2)).join("L") + "Z";
 }
-const DIRS = [["up", 0, -1], ["down", 0, 1], ["left", -1, 0], ["right", 1, 0]];
 
 let skinUid = 0;
 // Draws the whole pad into `svg` and returns what is needed to light controls up.
@@ -682,7 +901,7 @@ function drawPadCtl(g, c, f, mould, gloss, hubG, text, caption, grad, uid, i, s)
       keys[n] = mould(g, (a, p) => sv("path", { d, ...a }, p), c.fill, c.stroke, 10, drop);
       tri(mid[0] + dx * f.w * .33, mid[1] + dy * f.h * .33, dx, dy, f.w * .045);
     }
-    return { set(on, o) { for (const [n] of DIRS) keys[n].setAttribute("fill", o.dirs.has(n) ? c.pf : c.fill); } };
+    return { set(on, d) { for (let i = 0; i < 4; i++) keys[DIRS[i][0]].setAttribute("fill", d & (1 << i) ? c.pf : c.fill); } };
   }
   if (look === "joystick") {
     const ins = f.w * .06, bx = { x: f.x + ins, y: f.y + ins, w: f.w - 2 * ins, h: f.h - 2 * ins }, r = f.w * .16;
@@ -692,7 +911,7 @@ function drawPadCtl(g, c, f, mould, gloss, hubG, text, caption, grad, uid, i, s)
     const kd = f.w * .42, knob = sv("g", {}, g);
     const kb = mould(knob, (a, p) => sv("circle", { cx: mid[0], cy: mid[1], r: kd / 2, ...a }, p), c.fill, c.stroke, 22, drop * 2);
     sv("circle", { cx: mid[0], cy: mid[1], r: kd * .3, fill: "none", stroke: mark, "stroke-opacity": .3, "stroke-width": 1.5, "pointer-events": "none" }, knob);
-    return { set(on, o) { let lx = 0, ly = 0; for (const [n, dx, dy] of DIRS) if (o.dirs.has(n)) { lx += dx; ly += dy; } knob.setAttribute("transform", `translate(${lx * f.w * .11} ${ly * f.h * .11})`); kb.setAttribute("fill", lx || ly ? c.pf : c.fill); } };
+    return { set(on, d) { let lx = 0, ly = 0; for (let i = 0; i < 4; i++) if (d & (1 << i)) { lx += DIRS[i][1]; ly += DIRS[i][2]; } knob.setAttribute("transform", `translate(${lx * f.w * .11} ${ly * f.h * .11})`); kb.setAttribute("fill", lx || ly ? c.pf : c.fill); } };
   }
   // a cross; the square pad is the same cross raised on its plate
   const square = look === "square", r = square ? { x: f.x + f.w * .07, y: f.y + f.h * .07, w: f.w * .86, h: f.h * .86 } : f;
@@ -705,7 +924,7 @@ function drawPadCtl(g, c, f, mould, gloss, hubG, text, caption, grad, uid, i, s)
   const lit = sv("g", { "clip-path": "url(#" + uid + "c" + i + ")", "pointer-events": "none" }, g), arms = {};
   for (const [n, dx, dy] of DIRS) { arms[n] = sv("rect", { x: mid[0] + dx * t - t / 2, y: mid[1] + dy * t - t / 2, width: t, height: t, fill: c.pf, visibility: "hidden" }, lit); tri(mid[0] + dx * (r.w / 2 - t * .42), mid[1] + dy * (r.h / 2 - t * .42), dx, dy, t * .15); }
   sv("circle", { cx: mid[0], cy: mid[1], r: t * .34, fill: hubG, "pointer-events": "none" }, g);
-  return { set(on, o) { for (const [n] of DIRS) arms[n].setAttribute("visibility", o.dirs.has(n) ? "visible" : "hidden"); } };
+  return { set(on, d) { for (let i = 0; i < 4; i++) arms[DIRS[i][0]].setAttribute("visibility", d & (1 << i) ? "visible" : "hidden"); } };
 }
 
 function drawStickCtl(g, c, f, mould, gloss, dishG, text) {
@@ -718,7 +937,7 @@ function drawStickCtl(g, c, f, mould, gloss, dishG, text) {
       sv("path", { d: triPath(cx, cy, dx, dy, d * .24), fill: c.text, "pointer-events": "none" }, bg);
     }
     text(g, "C", mid[0], mid[1], f.w * .2, "#ffffffd9", 700);
-    return { set(on, o) { const off = o.off || [0, 0]; for (const [n, dx, dy] of DIRS) btn[n].setAttribute("fill", (dx && off[0] * dx > .4) || (dy && off[1] * dy > .4) ? c.pf : c.fill); } };
+    return { set(on, d, ox, oy) { for (const [n, dx, dy] of DIRS) btn[n].setAttribute("fill", (dx && ox * dx > .4) || (dy && oy * dy > .4) ? c.pf : c.fill); } };
   }
   let well;
   if (look === "octagon") well = sv("path", { d: "M" + [...Array(8)].map((_, i) => { const a = i * Math.PI / 4; return (mid[0] + Math.cos(a) * f.w / 2).toFixed(2) + " " + (mid[1] + Math.sin(a) * f.h / 2).toFixed(2); }).join("L") + "Z", fill: c.fill, "fill-opacity": .4, stroke: c.stroke || "#00000055", "stroke-width": 1.5 }, g);
@@ -730,135 +949,116 @@ function drawStickCtl(g, c, f, mould, gloss, dishG, text) {
     for (const ins of look === "octagon" ? [.13, .25, .37] : [.17]) sv("circle", { cx: mid[0], cy: mid[1], r: kd / 2 - kd * ins, fill: "none", stroke: "#000", "stroke-opacity": .28, "stroke-width": 1.5, "pointer-events": "none" }, knob);
     sv("circle", { cx: mid[0], cy: mid[1], r: kd / 2 - kd * .17, fill: dishG, "pointer-events": "none" }, knob);
   }
-  return { set(on, o) { const off = o.off || [0, 0]; knob.setAttribute("transform", `translate(${off[0] * travel} ${off[1] * travel})`); base.setAttribute("fill", off[0] || off[1] ? c.pf : c.fill); } };
+  return { set(on, d, ox, oy) { knob.setAttribute("transform", `translate(${ox * travel} ${oy * travel})`); base.setAttribute("fill", ox || oy ? c.pf : c.fill); } };
 }
 
-// ---- touch routing (the app's TouchRouter, in pixels): multi-touch, sliding between controls, dead zones, captured sticks ----
-const skinTouch = { geo: null, rects: [], parts: [], pointers: new Map(), captured: new Map(), known: new Set(), pressed: new Set(), svg: null };
-const DEAD = .18;
-function skinContains(r, shape, p) {
-  if (p.x < r.x || p.x > r.x + r.w || p.y < r.y || p.y > r.y + r.h) return false;
-  if (shape === "circle") { const dx = (p.x - r.x - r.w / 2) / (r.w / 2), dy = (p.y - r.y - r.h / 2) / (r.h / 2); return dx * dx + dy * dy <= 1; }
-  if (shape === "capsule") {
-    const rad = Math.min(r.w, r.h) / 2;
-    if (r.w >= r.h) { const lo = r.x + rad, hi = r.x + r.w - rad; if (p.x >= lo && p.x <= hi) return true; const cx = p.x < lo ? lo : hi; return Math.hypot(p.x - cx, p.y - r.y - r.h / 2) <= rad; }
-    const lo = r.y + rad, hi = r.y + r.h - rad; if (p.y >= lo && p.y <= hi) return true; const cy = p.y < lo ? lo : hi; return Math.hypot(p.x - r.x - r.w / 2, p.y - cy) <= rad;
+// ---- touch routing: the pure router (skinRoute*, above) fed by pointer events ----
+// A finger's position is turned into pad coordinates with numbers measured when the pad was laid out (skinMeasure), never read from the page
+// while playing. Presses and releases are acted on at once; moves only update the finger and are folded into one pass per frame.
+const skinTouch = { geo: null, rects: [], parts: [], list: [], cur: null, prev: null, svg: null, mode: "p", box: { l: 0, t: 0, sx: 1, sy: 1 } };
+// <input-path>
+// Route every finger that is down; touch the host-facing state and the drawing only where something changed.
+function skinFlush() {
+  const T = skinTouch, c = T.cur; if (!c) return;
+  routeTouches(T.rects, T.list, c);
+  if (routeSame(c, T.prev)) return;
+  S.touchMask = c.mask; S.touchAx[0] = c.ax[0]; S.touchAx[1] = c.ax[1]; S.touchAx[2] = c.ax[2]; S.touchAx[3] = c.ax[3]; S.latch = (S.latch || 0) | c.mask;
+  const was = T.prev.pressed; let fresh = false;
+  for (let i = 0; i < T.rects.length; i++) {
+    const bit = 1 << i, on = (c.pressed & bit) !== 0, wasOn = (was & bit) !== 0;
+    if (on && !wasOn) fresh = true;
+    if ((on || wasOn) && T.parts[i] && (on !== wasOn || c.dirs[i] !== T.prev.dirs[i] || c.ox[i] !== T.prev.ox[i] || c.oy[i] !== T.prev.oy[i])) T.parts[i].set(on, c.dirs[i], c.ox[i], c.oy[i]);
   }
-  return true;
-}
-function skinUnrotate(p, R) { const a = R.c.a; if (!a) return p; const t = -a * Math.PI / 180, dx = p.x - R.f.x - R.f.w / 2, dy = p.y - R.f.y - R.f.h / 2, mx = R.f.x + R.f.w / 2, my = R.f.y + R.f.h / 2; return { x: mx + dx * Math.cos(t) - dy * Math.sin(t), y: my + dx * Math.sin(t) + dy * Math.cos(t) }; }
-function skinControlAt(p) {
-  let best = -1, bd = 1e9;
-  for (const R of skinTouch.rects) {
-    if (R.c.hidden && R.c.k === "button") continue;
-    if (!skinContains(R.hit, R.c.s, skinUnrotate(p, R))) continue;
-    const d = Math.hypot(p.x - R.f.x - R.f.w / 2, p.y - R.f.y - R.f.h / 2); if (d < bd) { bd = d; best = R.i; }
-  }
-  return best < 0 ? null : best;
-}
-// 8-way D-pad direction from a point; the centre dead zone registers nothing.
-function skinDirs(p, f) {
-  const dx = (p.x - f.x - f.w / 2) / (f.w / 2), dy = (p.y - f.y - f.h / 2) / (f.h / 2);
-  if (Math.hypot(dx, dy) < DEAD) return [];
-  const a = Math.atan2(dy, dx), c = Math.cos(a), s2 = Math.sin(a), out = [];
-  if (c > .38) out.push("right"); else if (c < -.38) out.push("left");
-  if (s2 > .38) out.push("down"); else if (s2 < -.38) out.push("up");
-  return out;
-}
-function skinStick(p, f) {
-  const rad = Math.min(f.w, f.h) / 2; if (rad <= 0) return [0, 0];
-  let dx = (p.x - f.x - f.w / 2) / rad, dy = (p.y - f.y - f.h / 2) / rad; const m = Math.hypot(dx, dy);
-  if (m > 1) { dx /= m; dy /= m; } const mag = Math.min(m, 1);
-  if (mag <= DEAD) return [0, 0];
-  const k = m > 0 ? (mag - DEAD) / (1 - DEAD) / mag : 0; return [dx * k, dy * k];
-}
-// Feed every finger that is down; returns the buttons, sticks and which controls to light.
-function skinRoute() {
-  const T = skinTouch, touches = T.pointers, out = { mask: 0, ax: [0, 0, 0, 0], pressed: new Set(), off: new Map(), dirs: new Map() };
-  for (const id of T.known) if (!touches.has(id)) T.captured.delete(id);
-  for (const [id, p] of touches) if (!T.known.has(id)) { const ci = skinControlAt(p); if (ci !== null && T.rects[ci].c.k === "stick") T.captured.set(id, ci); }
-  T.known = new Set(touches.keys());
-  for (const [id, p] of touches) {
-    const ci = T.captured.has(id) ? T.captured.get(id) : skinControlAt(p); if (ci === null || ci === undefined) continue;
-    const R = T.rects[ci], c = R.c, q = skinUnrotate(p, R);
-    if (c.k === "button") {
-      if (T.captured.has(id) && !skinContains(R.hit, c.s, q)) continue;
-      for (const n of c.in || []) out.mask |= 1 << BUTTON_BITS[n.toUpperCase()]; out.pressed.add(ci);
-    } else if (c.k === "dpad") {
-      const dirs = skinDirs(p, R.f); for (const n of dirs) out.mask |= 1 << BUTTON_BITS[n.toUpperCase()];
-      if (dirs.length) { out.pressed.add(ci); const set = out.dirs.get(ci) || new Set(); dirs.forEach((n) => set.add(n)); out.dirs.set(ci, set); }
-    } else if (c.k === "stick") {
-      let v = skinStick(p, R.f);
-      if (c.dig) { const dirs = skinDirs(p, R.f); v = [dirs.includes("right") ? 1 : dirs.includes("left") ? -1 : 0, dirs.includes("down") ? 1 : dirs.includes("up") ? -1 : 0]; }
-      out.off.set(ci, v);
-      const ax = Math.round(Math.max(-1, Math.min(1, v[0])) * 32767), ay = Math.round(Math.max(-1, Math.min(1, v[1])) * 32767), o = c.rs ? 2 : 0;
-      out.ax[o] = ax; out.ax[o + 1] = ay;
-      if (c.m2d) { if (v[0] > .5) out.mask |= 1 << 7; else if (v[0] < -.5) out.mask |= 1 << 6; if (v[1] > .5) out.mask |= 1 << 5; else if (v[1] < -.5) out.mask |= 1 << 4; }
-      if (v[0] || v[1]) out.pressed.add(ci);
-    }
-  }
-  return out;
-}
-function skinApply() {
-  const T = skinTouch, out = skinRoute();
-  S.touchMask = out.mask; S.touchAx = out.ax; S.latch = (S.latch || 0) | out.mask;
-  let fresh = false;
-  for (const ci of out.pressed) if (!T.pressed.has(ci)) fresh = true;
+  routeCopy(c, T.prev);
   if (fresh) buzz();
-  T.rects.forEach((R, ci) => { const on = out.pressed.has(ci), was = T.pressed.has(ci); if ((on || was) && T.parts[ci]) T.parts[ci].set(on, { dirs: out.dirs.get(ci) || new Set(), off: out.off.get(ci) }); });
-  T.pressed = out.pressed;
 }
-function skinReleaseAll() { const T = skinTouch; if (!T.pointers.size && !T.pressed.size) return; T.pointers.clear(); T.captured.clear(); skinApply(); }
-
+const skinSoon = coalesce((f) => requestAnimationFrame(f), skinFlush);
+function skinFind(id) { const L = skinTouch.list; for (let i = 0; i < L.length; i++) if (L[i].id === id) return L[i]; return null; }
+function skinDrop(id) { const L = skinTouch.list; for (let i = 0; i < L.length; i++) if (L[i].id === id) { L[i] = L[L.length - 1]; L.pop(); return true; } return false; }
+function skinReleaseAll() { const T = skinTouch; if (!T.cur) return; T.list.length = 0; skinFlush(); }
+function skinDown(e) {
+  if (!S.skinOn || !skinTouch.svg || $("tap").style.display === "flex") return;
+  const T = skinTouch, b = T.box, x = (e.clientX - b.l) * b.sx, y = (e.clientY - b.t) * b.sy, ci = skinControlAt(T.rects, x, y); if (ci < 0) return;
+  e.preventDefault(); try { $("stage").setPointerCapture(e.pointerId); } catch {}
+  let t = skinFind(e.pointerId); if (!t) { t = { id: e.pointerId, x, y, cap: -1 }; T.list.push(t); }
+  t.x = x; t.y = y; t.cap = T.rects[ci].k === 2 ? ci : -1;
+  S.lastInput = performance.now(); skinFlush();
+}
+function skinMove(e) {
+  const t = skinFind(e.pointerId); if (!t) return;
+  const b = skinTouch.box; t.x = (e.clientX - b.l) * b.sx; t.y = (e.clientY - b.t) * b.sy;
+  S.lastInput = performance.now(); skinSoon();
+}
+function skinUp(e) { if (!skinDrop(e.pointerId)) return; S.lastInput = performance.now(); skinFlush(); }
+// </input-path>
+$("stage").addEventListener("pointerdown", skinDown);
+$("stage").addEventListener("pointermove", skinMove);
+for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) $("stage").addEventListener(ev, skinUp);
+// Layout reads happen here (and only here): once per layout, in a resize handler.
+function skinMeasure() {
+  const T = skinTouch; if (!T.svg || !T.geo) return;
+  const r = T.svg.getBoundingClientRect(); T.box.l = r.left; T.box.t = r.top; T.box.sx = T.geo.W / (r.width || T.geo.W); T.box.sy = T.geo.H / (r.height || T.geo.H);
+}
+const pictureAspect = () => { const v = $("v"); return v.videoWidth > 0 && v.videoHeight > 0 ? v.videoWidth / v.videoHeight : 4 / 3; };
+// The room the pad is laid out in, under the bar: sideways, the pad's own box (it fills the stage under the bar); upright, the stage's content width and what the bar and key hint leave.
+function skinRoom() {
+  const st = $("stage"), pad = $("pad");
+  if (skinLandscape()) return { w: Math.max(1, pad.clientWidth || innerWidth), h: Math.max(1, pad.clientHeight || innerHeight - BAR_H) };
+  const cs = getComputedStyle(st), keys = $("keys"), kh = getComputedStyle(keys).display === "none" ? 0 : keys.offsetHeight + 12;
+  return { w: Math.max(1, st.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)), h: Math.max(1, st.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0) - BAR_H - kh) };
+}
+const skinSig = (g) => [g.mode, Math.round(g.W), Math.round(g.H), g.s.toFixed(3), Math.round(g.pm)].join("|");
 function buildSkinPad(db, key) {
   const pad = $("pad"), geoMode = skinLandscape() ? "l" : "p", skin = db[key]; if (!skin) return false;
   S.skinKey = key; S.skinData = skin;
   pad.innerHTML = ""; pad.classList.add("on", "skin"); pad.classList.remove("auto");
-  const W = geoMode === "l" ? $("stage").clientWidth : Math.max(1, Math.min($("stage").clientWidth || innerWidth, innerWidth));
-  const H = geoMode === "l" ? Math.max(1, $("stage").clientHeight - 32) : 0;
-  const geo = skinGeometry(skin, geoMode, W, H);
-  const svg = sv("svg", { width: geoMode === "l" ? "100%" : W, height: geoMode === "l" ? "100%" : geo.H, viewBox: `0 0 ${geo.W} ${geo.H}`, preserveAspectRatio: "none", role: "group", "aria-label": "Controller" });
+  const room = skinRoom(), geo = skinPlan(skin, geoMode, room.w, room.h, pictureAspect());
+  setPm(geo.pm);
+  const svg = sv("svg", { width: geoMode === "l" ? "100%" : geo.W, height: geoMode === "l" ? "100%" : geo.H, viewBox: `0 0 ${geo.W} ${geo.H}`, preserveAspectRatio: "none", role: "group", "aria-label": "Controller" });
   pad.appendChild(svg);
-  const portrait = geoMode === "p";
-  skinTouch.geo = geo; skinTouch.svg = svg; skinTouch.mode = geoMode;
-  skinTouch.rects = geo.L.ctl.map((c, i) => { const f = geo.at(c), e = c.hit; return { i, c, f, hit: { x: f.x - e[1] * geo.s, y: f.y - e[0] * geo.s, w: f.w + (e[1] + e[3]) * geo.s, h: f.h + (e[0] + e[2]) * geo.s } }; });
-  skinTouch.parts = drawSkin(svg, geo, portrait); skinTouch.pressed = new Set();
+  const portrait = geoMode === "p", T = skinTouch;
+  T.geo = geo; T.svg = svg; T.mode = geoMode; T.list.length = 0; T.rects = skinRects(geo); T.cur = routeNew(T.rects.length); T.prev = routeNew(T.rects.length);
+  T.parts = drawSkin(svg, geo, portrait); S.skinSig = skinSig(geo);
   const top = skin[geoMode].bg;
   document.body.classList.toggle("skinp", portrait); document.body.classList.toggle("skinl", !portrait);
   document.body.style.background = portrait ? "linear-gradient(" + top[0] + "," + (top[1] || top[0]) + ")" : "";
   S.spec = { ls: geo.L.ctl.some((c) => c.k === "stick" && !c.rs), rs: geo.L.ctl.some((c) => c.k === "stick" && c.rs) };
+  skinMeasure();
   return true;
 }
 // Test hook: where each control sits on screen (client pixels), so a headless run can touch them.
 S.skinProbe = () => { const r = skinTouch.svg.getBoundingClientRect(), g = skinTouch.geo, sx = r.width / g.W, sy = r.height / g.H; return skinTouch.rects.map((R) => ({ id: R.c.id, k: R.c.k, in: R.c.in || [], x: r.left + (R.f.x + R.f.w / 2) * sx, y: r.top + (R.f.y + R.f.h / 2) * sy, w: R.f.w * sx, h: R.f.h * sy })); };
-function skinPoint(e) { const r = skinTouch.svg.getBoundingClientRect(), g = skinTouch.geo, sx = g.W / (r.width || g.W), sy = g.H / (r.height || g.H); return { x: (e.clientX - r.left) * sx, y: (e.clientY - r.top) * sy }; }
-$("stage").addEventListener("pointerdown", (e) => {
-  if (!S.skinOn || !skinTouch.svg || $("tap").style.display === "flex") return;
-  const p = skinPoint(e), ci = skinControlAt(p); if (ci === null) return;
-  e.preventDefault(); try { $("stage").setPointerCapture(e.pointerId); } catch {}
-  skinTouch.pointers.set(e.pointerId, p); skinApply();
-});
-$("stage").addEventListener("pointermove", (e) => { if (!skinTouch.pointers.has(e.pointerId)) return; skinTouch.pointers.set(e.pointerId, skinPoint(e)); skinApply(); });
-for (const ev of ["pointerup", "pointercancel"]) $("stage").addEventListener(ev, (e) => { if (!skinTouch.pointers.has(e.pointerId)) return; skinTouch.pointers.delete(e.pointerId); skinApply(); });
-$("stage").addEventListener("lostpointercapture", (e) => { if (!skinTouch.pointers.has(e.pointerId)) return; skinTouch.pointers.delete(e.pointerId); skinApply(); });
+// Laid out again only when the plan really differs (a window resize, a turn, a new picture shape): the same size is a no-op, so a stray resize event
+// (an Android bar sliding in) never redraws the pad or lets go of a held button.
 let skinTimer = 0;
-function refitSkin() { if (!S.skinOn || !skinDB) return; cancelAnimationFrame(skinTimer); skinTimer = requestAnimationFrame(() => { skinReleaseAll(); if (buildSkinPad(skinDB, S.skinKey)) {} }); }
+function refitSkin() {
+  if (!S.skinOn || !skinDB) return; cancelAnimationFrame(skinTimer);
+  skinTimer = requestAnimationFrame(() => {
+    const mode = skinLandscape() ? "l" : "p", room = skinRoom(), g = skinPlan(skinDB[S.skinKey], mode, room.w, room.h, pictureAspect());
+    if (skinSig(g) === S.skinSig) { skinMeasure(); return; }
+    skinReleaseAll(); buildSkinPad(skinDB, S.skinKey);
+  });
+}
 addEventListener("resize", refitSkin); addEventListener("orientationchange", refitSkin);
+$("v").addEventListener("resize", refitSkin);
+if (window.ResizeObserver) new ResizeObserver(refitSkin).observe($("stage"));
 
 // ---------- CRT look ----------
 let crtOn = false; try { crtOn = localStorage.getItem("seat.crt") === "1"; } catch {}
 // Sits exactly on the picture, one scanline per game line (never finer than the screen can show).
 function fitCrt() {
-  const v = $("v"), c = $("crt"), w = v.clientWidth, h = v.clientHeight, vw = v.videoWidth || 4, vh = v.videoHeight || 3;
-  c.style.display = crtOn && v.videoWidth ? "block" : "none";
-  $("crtbtn").classList.toggle("sel", crtOn); $("crtbtn").setAttribute("aria-pressed", crtOn);
+  const v = $("v"), c = $("crt"); $("crtbtn").classList.toggle("sel", crtOn); $("crtbtn").setAttribute("aria-pressed", crtOn);
+  if (!crtOn || !v.videoWidth) { c.style.display = "none"; return; }   // off: no layout read at all
+  const w = v.clientWidth, h = v.clientHeight, vw = v.videoWidth, vh = v.videoHeight;
+  c.style.display = "block";
   const k = Math.min(w / vw, h / vh), pw = vw * k, ph = vh * k;
   c.style.left = (w - pw) / 2 + "px"; c.style.top = (h - ph) / 2 + "px"; c.style.width = pw + "px"; c.style.height = ph + "px";
   c.style.setProperty("--line", Math.max(3, ph / Math.min(vh, 240)) + "px");
 }
 $("crtbtn").onclick = () => { crtOn = !crtOn; try { localStorage.setItem("seat.crt", crtOn ? "1" : "0"); } catch {} fitCrt(); };
 $("v").addEventListener("resize", fitCrt);
-addEventListener("resize", () => requestAnimationFrame(fitCrt));
+if (window.ResizeObserver) new ResizeObserver(() => fitCrt()).observe($("vwrap")); else addEventListener("resize", () => requestAnimationFrame(fitCrt));
+fitCrt();
 
 // ---------- the shared library ----------
 function ctl(o) { if (S.ctl && S.ctl.readyState === "open") S.ctl.send(JSON.stringify(o)); }
@@ -920,18 +1120,35 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) { rel
 addEventListener("pagehide", () => { try { S.ctl && S.ctl.readyState === "open" && S.ctl.send(JSON.stringify({ t: "bye" })); } catch {} });
 // iOS pinch-zoom gestures would move the page under the controls.
 for (const ev of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(ev, (e) => e.preventDefault());
-// A real controller (the Gamepad API works in Safari on iOS and iPadOS) replaces the on-screen pad.
-addEventListener("gamepadconnected", () => $("pad").classList.add("gp"));
-addEventListener("gamepaddisconnected", () => { if (!(navigator.getGamepads ? [...navigator.getGamepads()].some((g) => g && g.connected) : false)) $("pad").classList.remove("gp"); });
-if (!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)) $("fs").remove();   // iPhone Safari has no page fullscreen; "Add to Home Screen" gives it
-// One button, in and out: asking again while already full screen only makes the browser repeat its exit notice.
-const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
-$("fs") && ($("fs").onclick = () => {
-  const e = document.documentElement;
-  if (isFull()) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
-  else (e.requestFullscreen || e.webkitRequestFullscreen)?.call(e, { navigationUI: "hide" });
+// A real controller (the Gamepad API works in Safari on iOS and iPadOS) replaces the on-screen pad. The pad is only polled while one is connected.
+const anyPad = () => navigator.getGamepads ? Array.prototype.some.call(navigator.getGamepads(), (g) => g && g.connected) : false;
+addEventListener("gamepadconnected", () => { S.gpPresent = true; $("pad").classList.add("gp"); });
+addEventListener("gamepaddisconnected", () => { S.gpPresent = anyPad(); if (!S.gpPresent) { S.gpMask = 0; S.gpAx.fill(0); $("pad").classList.remove("gp"); } });
+
+// ---------- the menu (one small button, one layer) ----------
+function openMenu() { release(); $("menu").classList.add("on"); $("scrim").classList.add("on"); $("more").setAttribute("aria-expanded", "true"); syncHaptics(); }
+function closeMenu() { $("menu").classList.remove("on"); $("scrim").classList.remove("on"); $("more").setAttribute("aria-expanded", "false"); }
+$("more").onclick = () => ($("menu").classList.contains("on") ? closeMenu() : openMenu());
+$("scrim").addEventListener("pointerdown", (e) => { e.preventDefault(); closeMenu(); });
+$("menu").addEventListener("click", (e) => { if (e.target.closest("button")) setTimeout(closeMenu, 0); });
+$("dbgbtn").onclick = () => setDebug(!S.debug, true);
+setDebug(resolveDebug(location.search, debugStored), false);
+
+// ---------- full screen ----------
+// The page's own button, on the standard or the prefixed API; hidden where neither exists (iPhone Safari: "Add to Home Screen" gives it). Where the
+// API exists but the host refuses it (an Android WebView whose app does not support it), the request is rejected or fires fullscreenerror: the
+// entry then hides itself and says so. The state is also on the page for the app around it to see: `<html data-fullscreen>` and fullscreenElement.
+const fsApi = fullscreenApi(document), fsb = $("fs");
+const fsGone = () => { if (fsb) fsb.hidden = true; asked("Full screen isn't available here"); };
+if (fsb) {
+  if (!fsApi.can) fsb.hidden = true;
+  fsb.onclick = () => { try { const r = fsApi.toggle(); if (r && r.catch) r.catch(fsGone); } catch { fsGone(); } };
+}
+for (const ev of ["fullscreenerror", "webkitfullscreenerror"]) document.addEventListener(ev, fsGone);
+for (const ev of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(ev, () => {
+  const on = fsApi.active(); document.documentElement.toggleAttribute("data-fullscreen", on);
+  if (fsb) fsb.textContent = on ? "Exit full screen" : "Full screen"; fitPad(); refitSkin();
 });
-for (const ev of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(ev, () => { if ($("fs")) $("fs").textContent = isFull() ? "Exit full screen" : "Full screen"; fitPad(); });
 </script>
 </body>
 </html>

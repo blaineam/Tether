@@ -24,7 +24,7 @@ async function fingers(page) {
   const at = new Map();
   return {
     async down(id, x, y) { at.set(id, [x, y]); await fire("pointerdown", id, x, y); },
-    async move(id, x, y) { at.set(id, [x, y]); await fire("pointermove", id, x, y); },
+    async move(id, x, y) { at.set(id, [x, y]); await fire("pointermove", id, x, y); await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); },   // moves are folded into one pass per frame
     async up(id) { const [x, y] = at.get(id) || [0, 0]; at.delete(id); await fire("pointerup", id, x, y); },
   };
 }
@@ -145,7 +145,7 @@ await test("haptics: on by default, one tick per new press, off from the toggle 
   await sendSeat(page, { sys: "nes", layout: "generic" });
   let f = await fingers(page); let c = Object.fromEntries((await probe(page)).map((x) => [x.id, x]));
   await f.down(1, c.a.x, c.a.y); await f.up(1); assert.equal(await count(page), 1, "one tick for a press");
-  assert.equal(await page.locator("#hapbtn").isVisible(), true);
+  await page.locator("#more").tap(); assert.equal(await page.locator("#hapbtn").isVisible(), true, "Haptics is in the menu");
   await page.locator("#hapbtn").tap(); assert.equal(await page.evaluate(() => localStorage.getItem("seat.haptics")), "0");
   const before = await count(page);
   await f.down(1, c.a.x, c.a.y); await f.up(1); assert.equal(await count(page), before, "no tick with haptics off");
@@ -158,6 +158,7 @@ await test("haptics: on by default, one tick per new press, off from the toggle 
   await sendSeat(page, { sys: "nes", layout: "generic" });
   f = await fingers(page); c = Object.fromEntries((await probe(page)).map((x) => [x.id, x]));
   await f.down(1, c.a.x, c.a.y); await f.up(1); assert.equal(await count(page), 0);
+  await page.locator("#more").tap();
   assert.match(await page.locator("#hapbtn").innerText(), /off in Parlor/); assert.equal(await page.locator("#hapbtn").isDisabled(), true);
   await ctx.close();
 });
@@ -184,6 +185,79 @@ await test("stall watchdog: a picture that stops while connected asks the host f
   assert.ok(asked.length >= 1 && asked[0].why === "stall", "asked for a keyframe: " + JSON.stringify(asked));
   assert.ok(asked.length <= 3, "with back-off, not a flood: " + asked.length);
   assert.equal(await page.evaluate(() => window.__seat.stalled), true);
+  await ctx.close();
+});
+
+// ---------- the playing screen's layout (what qa/seat-pure.mjs proves on paper, checked in a real layout engine) ----------
+const box = (page, sel) => page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10); }, sel);
+
+await test("connection details are off by default and, when on, are an overlay: the picture never moves", async () => {
+  const { ctx, page } = await openSeat(browser, base, { width: 390, height: 844 });
+  await sendSeat(page, { sys: "snes", layout: "generic" });
+  assert.equal(await page.locator("#hud").isVisible(), false, "no badges by default");
+  const before = await box(page, "#vwrap"), vid = await box(page, "#v");
+  await page.evaluate(() => window.__seat.stalled = true);
+  await page.locator("#more").tap(); await page.locator("#dbgbtn").tap();
+  assert.equal(await page.evaluate(() => localStorage.getItem("seat.debug")), "1", "remembered");
+  await page.evaluate(() => { const S = window.__seat; S.lat = [400]; S.fps = 3; S.kbps = 123456; S.recvd = 100; S.lost = 50; S.stalled = true; window.hudUpdate(); });
+  assert.equal(await page.locator("#hud").isVisible(), true);
+  assert.deepEqual(await box(page, "#vwrap"), before, "the picture's box is the same with every tag showing");
+  assert.deepEqual(await box(page, "#v"), vid);
+  const hud = await box(page, "#hud"), vw = await box(page, "#vwrap"); assert.ok(hud[0] >= vw[0] && hud[0] + hud[2] <= vw[0] + vw[2] + 1, "the HUD stays inside the picture's corner");
+  assert.equal(await page.evaluate(() => { const h = document.getElementById("hud"); return getComputedStyle(h).position; }), "absolute");
+  await ctx.close();
+});
+await test("?debug=1 turns the details on, and a long press on the player chip toggles them", async () => {
+  const { ctx, page } = await openSeat(browser, base, { width: 390, height: 844 });
+  await page.goto(base + "/seat/index.html?c=ABCD&debug=1#s=demo"); assert.equal(await page.evaluate(() => document.body.classList.contains("debug")), true);
+  await page.goto(base + "/seat/index.html?c=ABCD#s=demo"); assert.equal(await page.evaluate(() => document.body.classList.contains("debug")), true, "remembered from the last time");
+  await page.evaluate(() => { localStorage.clear(); }); await page.reload();
+  await page.evaluate(() => { document.getElementById("join").style.display = "none"; document.getElementById("stage").style.display = "grid"; document.body.classList.add("live", "joined"); });
+  const c = await box(page, "#chip"); await page.mouse.move(c[0] + 5, c[1] + 5); await page.mouse.down(); await page.waitForTimeout(800); await page.mouse.up();
+  assert.equal(await page.evaluate(() => document.body.classList.contains("debug")), true);
+  await ctx.close();
+});
+await test("the menu holds Games, CRT, Haptics, Full screen and Connection details in one layer; none of it moves the picture", async () => {
+  const { ctx, page } = await openSeat(browser, base, { width: 390, height: 844 });
+  await sendSeat(page, { sys: "nes", layout: "generic" });
+  const before = await box(page, "#vwrap"); await page.locator("#more").tap();
+  assert.equal(await page.locator("#menu").isVisible(), true); assert.equal(await page.locator("#games").isVisible(), true);
+  assert.deepEqual(await box(page, "#vwrap"), before, "opening the menu does not move the picture");
+  assert.equal(await page.locator("#fs").count(), 0, "(the harness removes Full screen)");
+  await page.locator("#crtbtn").tap(); assert.equal(await page.evaluate(() => localStorage.getItem("seat.crt")), "1");
+  await ctx.close();
+});
+await test("a phone upright: the picture on top, the pad under it, no control over the picture, none off screen", async () => {
+  for (const [w, h] of [[360, 640], [412, 915], [768, 1024]]) for (const sys of ["nes", "snes", "psx", "n64", "nds", "gba"]) {
+    const { ctx, page } = await openSeat(browser, base, { width: w, height: h });
+    await sendSeat(page, { sys, layout: "generic" });
+    const vw = await box(page, "#vwrap"), top = await box(page, "#top"); const pad = await probe(page);
+    assert.ok(vw[1] >= top[1] + top[3] - .5, `${sys} ${w}x${h}: the picture starts under the bar`);
+    for (const c of pad) { assert.ok(c.y - c.h / 2 >= vw[1] + vw[3] - 1, `${sys} ${w}x${h}: ${c.id} is under the picture`); assert.ok(c.x - c.w / 2 >= -1 && c.x + c.w / 2 <= w + 1 && c.y + c.h / 2 <= h + 1, `${sys} ${w}x${h}: ${c.id} on screen`); }
+    await ctx.close();
+  }
+});
+await test("a phone on its side: controls sit in the margins, the picture between them, for 4:3 and 16:9", async () => {
+  for (const [w, h] of [[915, 412], [640, 360]]) for (const sys of ["nes", "snes", "psx", "nds"]) for (const [vw0, vh0] of [[256, 192], [256, 144]]) {
+    const { ctx, page } = await openSeat(browser, base, { width: w, height: h });
+    await page.evaluate(([a, b]) => { Object.defineProperty(document.getElementById("v"), "videoWidth", { get: () => a }); Object.defineProperty(document.getElementById("v"), "videoHeight", { get: () => b }); }, [vw0, vh0]);
+    await sendSeat(page, { sys, layout: "generic" });
+    const vw = await box(page, "#vwrap"), pad = await probe(page);
+    for (const c of pad) { const l = c.x - c.w / 2, r = c.x + c.w / 2; assert.ok(r <= vw[0] + 1 || l >= vw[0] + vw[2] - 1, `${sys} ${w}x${h} ${vw0}:${vh0}: ${c.id} is in a margin, not over the picture`); }
+    await ctx.close();
+  }
+});
+await test("a press, then a flood of moves with several fingers, folds into one pass per frame and never sends a keyframe request", async () => {
+  const { ctx, page } = await openSeat(browser, base, { width: 390, height: 844 });
+  await sendSeat(page, { sys: "n64", layout: "generic" });
+  await page.evaluate(() => { const S = window.__seat; S.sent = []; S.ctl = { readyState: "open", send: (t) => S.sent.push(JSON.parse(t)) }; S.pc = { getReceivers: () => [], connectionState: "connected" }; window.watchStall(); window.__passes = 0; const f = window.routeTouches; window.routeTouches = (...a) => { window.__passes++; return f(...a); }; });
+  const f = await fingers(page); const c = Object.fromEntries((await probe(page)).map((x) => [x.id, x]));
+  await f.down(1, c.lstick.x, c.lstick.y); await f.down(2, c.b.x, c.b.y); await f.down(3, c.start.x, c.start.y);
+  const passes0 = await page.evaluate(() => window.__passes);
+  for (let i = 0; i < 300; i++) { await page.evaluate(([id, x, y]) => document.getElementById("stage").dispatchEvent(new PointerEvent("pointermove", { pointerId: id, pointerType: "touch", clientX: x, clientY: y, bubbles: true })), [1 + (i % 3), c.lstick.x + (i % 7), c.lstick.y - (i % 5)]); }
+  await page.waitForTimeout(1500);
+  assert.equal(await page.evaluate(() => window.__seat.sent.filter((m) => m.t === "key").length), 0, "no keyframe request during a burst of input");
+  assert.ok((await page.evaluate(() => window.__passes)) - passes0 < 120, "300 moves were folded into per-frame passes");
   await ctx.close();
 });
 

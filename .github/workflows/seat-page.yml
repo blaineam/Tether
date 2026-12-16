@@ -1,0 +1,21 @@
+# The browser seat page's node-only checks (no browser): layout geometry for every system's skin, touch routing, send rate, stall watchdog.
+name: seat-page
+
+on:
+  pull_request:
+    paths: ["web/public/seat/**", "qa/seat-pure.mjs", ".github/workflows/seat-page.yml"]
+  push:
+    branches: [main]
+    paths: ["web/public/seat/**", "qa/seat-pure.mjs", ".github/workflows/seat-page.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: node qa/seat-pure.mjs

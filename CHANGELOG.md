@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased (seat-perf)
+
+### Fixed
+- Seat page, Android feel (a friend on a phone: frame rate fell to 0-1 fps whenever buttons were pressed, worse with several fingers): the input path no longer does layout or builds anything per touch. Each move used to read the pad's geometry from the page (a forced layout), rebuild maps, sets and arrays for every finger, and rewrite SVG attributes; now a finger's move only records its position and one pass per frame routes every finger (cost per finger, nothing rebuilt), and the pad and the host hear about it only when the result changes. Held-button messages are built without `JSON.stringify`, the gamepad is polled only while one is connected, haptic ticks are spaced 35 ms apart. Nothing here could be measured on a device from this machine: the mechanism is reasoned from the code (see the PR), not profiled.
+- Seat page: the frame rate shown (and the stall watchdog) now counts frames the video element put on screen, not `requestVideoFrameCallback` calls on the page's own thread, which lose every frame that finishes while the thread is busy and read as 0-1 fps exactly when input is heaviest.
+- Seat page: a burst of input, or a page that was itself blocked, can no longer trigger "picture stalled, asking for a new frame" (a keyframe is the costliest thing the host sends: asking while the thread was busy made a freeze worse). A picture frozen for 4 s is still asked about.
+- Seat page: the picture can no longer move. The ping/fps/Mbps/loss/stalled tags, Games, CRT and Haptics used to be a wrapping row under the picture, so a longer tag moved the picture up and down. The picture now has a box decided by the window alone (a fixed 30 px bar, the picture, the pad); the numbers are an overlay in the picture's corner.
+- Seat page: on a phone no control overlaps another or sits on the picture. Upright: the picture on top, the pad under it. Sideways: each hand's controls live in the margin beside the picture (worked out from the picture's own shape, 4:3 or 16:9); where the shape leaves too little room the pad is drawn smaller, down to half size, and past that the picture narrows. NDS Select (anchored to the wrong edge in the skin data) is placed by the margin it is in.
+- Seat page: Full screen works through the standard or the `webkit` API, hides itself where neither exists, hides itself and says so if the host app refuses (Android WebView without custom-view support), and reports its state as `fullscreenElement` and `<html data-fullscreen>`. No JavaScript bridge.
+
+### Changed
+- Seat page: connection details (ping, fps, Mbps, lossy link, picture stalled) are off by default and live behind one switch: Menu > Connection details, a long press on the player chip, or `?debug=1` in the link (remembered as `seat.debug`). While off, the stats, frame telemetry and per-frame timestamps do not run at all.
+- Seat page: Games, CRT look, Haptics, Full screen and Connection details are one small menu button that opens a layer over the picture, not a row of buttons.
+
+### Added
+- `qa/seat-pure.mjs` (node, no browser; workflow `seat-page`, soren `seat-pure`): pad geometry for all 29 skins at 360x640, 412x915, 915x412, 640x360 and 768x1024 (no overlap, nothing over the picture, nothing off screen), touch routing, send rate, coalescing, stall decisions, and a text check that the input path calls no layout API.
+
 ## Unreleased (security-2026-12-10)
 
 ### Security
