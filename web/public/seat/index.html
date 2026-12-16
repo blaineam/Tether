@@ -333,8 +333,20 @@ function resolveDebug(search, stored) { const v = new URLSearchParams(search).ge
 function fullscreenApi(doc) {
   const el = doc.documentElement;
   const enter = el.requestFullscreen || el.webkitRequestFullscreen, exit = doc.exitFullscreen || doc.webkitExitFullscreen;
-  return { can: !!enter, active: () => !!(doc.fullscreenElement || doc.webkitFullscreenElement),
+  return { can: !!enter && doc.fullscreenEnabled !== false, active: () => !!(doc.fullscreenElement || doc.webkitFullscreenElement),
     toggle() { const on = !!(doc.fullscreenElement || doc.webkitFullscreenElement); const r = on ? exit && exit.call(doc) : enter && enter.call(el, { navigationUI: "hide" }); return r; } };
+}
+// The mask a generic pad's held buttons make, recomputed from the live pointer map (never from cached state), so a release cannot be lost.
+function genMask(btns, down) {
+  let m = 0;
+  for (const b of btns) for (const e of down.values()) if (e === b.el) { m |= 1 << b.bit; break; }
+  return m;
+}
+// Full screen that enters and leaves again within FS_FAIL_MS (an Android WebView whose client lacks onShowCustomView) failed without an error.
+const FS_FAIL_MS = 500;
+function fsStep(st, on, now) {
+  if (on) { st.at = now; return false; }
+  const quick = st.at > 0 && now - st.at <= FS_FAIL_MS; st.at = 0; return quick;
 }
 // </pure>
 const $ = (id) => document.getElementById(id);
@@ -649,7 +661,7 @@ addEventListener("keydown", (e) => { if (e.target.tagName === "INPUT") return; c
 addEventListener("keyup", (e) => { if (e.target.tagName === "INPUT") return; const st = stickKey(e.code); S.lastInput = performance.now();
   if (st) { S.kbAx[st[0]] = 0; e.preventDefault(); return; }
   const b = KEYS[e.code]; if (b === undefined) return; S.kbMask &= ~(1 << b); e.preventDefault(); });
-function release() { S.kbMask = 0; S.touchMask = 0; S.kbAx.fill(0); S.touchAx.fill(0); try { skinReleaseAll(); } catch {} try { genericReleaseAll(); } catch {} }
+function release() { S.kbMask = 0; S.touchMask = 0; S.kbAx.fill(0); S.touchAx.fill(0); try { skinReleaseAll(); } catch {} try { genReleaseAll(); } catch {} }
 addEventListener("blur", release);
 
 // Older hosts send only a layout name: draw that with the same builder.
@@ -702,8 +714,9 @@ function genMeasure() {
   gen.stk = new Map([...pad.querySelectorAll(".stick")].map((el) => { const r = el.getBoundingClientRect(); return [el, { el, i: +el.dataset.ax, cx: r.left + r.width / 2, cy: r.top + r.height / 2, half: r.width / 2 }]; }));
 }
 function genRefresh() {
-  let m = 0;
-  for (const b of gen.btns) { let on = false; for (const e of down.values()) if (e === b.el) { on = true; break; } if (on !== b.on) { b.on = on; b.el.classList.toggle("on", on); } if (on) m |= 1 << b.bit; }
+  if (!gen.btns) genMeasure();   // a resize or full screen change drops the rectangles; measure again here, never skip
+  for (const b of gen.btns) { let on = false; for (const e of down.values()) if (e === b.el) { on = true; break; } if (on !== b.on) { b.on = on; b.el.classList.toggle("on", on); } }
+  const m = genMask(gen.btns, down);
   S.touchMask = m; S.latch = (S.latch || 0) | m;
 }
 function genStick(r, px, py) {
@@ -713,7 +726,8 @@ function genStick(r, px, py) {
   r.el.firstChild.style.transform = "translate(" + x * 60 + "%," + y * 60 + "%)"; r.el.classList.add("on");
 }
 function genMove(p, id) {
-  const st = sticks.get(id); if (st) { genStick(gen.stk.get(st), p.x, p.y); return; }
+  if (!gen.btns) genMeasure();
+  const st = sticks.get(id); if (st) { const r = gen.stk.get(st); if (r) genStick(r, p.x, p.y); return; }
   if (!down.has(id)) return;
   for (const b of gen.btns) if (p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1) { if (b.el !== down.get(id)) { down.set(id, b.el); genRefresh(); buzz(); } return; }
 }
@@ -721,9 +735,12 @@ const genSoon = coalesce((f) => requestAnimationFrame(f), () => gen.pos.forEach(
 function genReleaseAll() {
   if (!down.size && !sticks.size) return;
   for (const st of sticks.values()) { st.firstChild.style.transform = ""; st.classList.remove("on"); }
-  down.clear(); sticks.clear(); gen.pos.clear(); S.touchAx.fill(0); if (gen.btns) genRefresh();
+  down.clear(); sticks.clear(); gen.pos.clear(); S.touchAx.fill(0); S.touchMask = 0;
+  for (const el of document.querySelectorAll("#pad .pb.on")) el.classList.remove("on");
+  if (gen.btns) for (const b of gen.btns) b.on = false;
 }
 function buildGenericPad() {
+  genReleaseAll();   // the layout is rebuilt under any finger still down: let go of everything first
   const pad = $("pad"); pad.innerHTML = ""; pad.classList.add("auto", "on");
   const P = S.spec || namedPad(S.layout);
   const el = (cls, text) => { const d = document.createElement("div"); d.className = cls; if (text !== undefined) d.textContent = text; return d; };
@@ -763,9 +780,9 @@ function buildGenericPad() {
     gen.pos.delete(e.pointerId);
     const st = sticks.get(e.pointerId);
     if (st) { const i = +st.dataset.ax; S.touchAx[i] = S.touchAx[i + 1] = 0; st.firstChild.style.transform = ""; st.classList.remove("on"); sticks.delete(e.pointerId); return; }
-    down.delete(e.pointerId); if (gen.btns) genRefresh();
+    down.delete(e.pointerId); genRefresh();
   };
-  pad.onpointerup = up; pad.onpointercancel = up;
+  pad.onpointerup = up; pad.onpointercancel = up; pad.onlostpointercapture = up;
   // Touch devices always get the pad (an iPad with a trackpad reports a fine pointer); only a real controller replaces it.
   if (matchMedia("(pointer:coarse)").matches || navigator.maxTouchPoints > 0) pad.classList.remove("auto");
 }
@@ -1144,9 +1161,12 @@ if (fsb) {
   if (!fsApi.can) fsb.hidden = true;
   fsb.onclick = () => { try { const r = fsApi.toggle(); if (r && r.catch) r.catch(fsGone); } catch { fsGone(); } };
 }
+if (fsb && document.fullscreenEnabled === false) fsb.hidden = true;
+const fsSt = { at: 0 };
 for (const ev of ["fullscreenerror", "webkitfullscreenerror"]) document.addEventListener(ev, fsGone);
 for (const ev of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(ev, () => {
-  const on = fsApi.active(); document.documentElement.toggleAttribute("data-fullscreen", on);
+  const on = fsApi.active(); if (fsStep(fsSt, on, performance.now())) fsGone();
+  document.documentElement.toggleAttribute("data-fullscreen", on);
   if (fsb) fsb.textContent = on ? "Exit full screen" : "Full screen"; fitPad(); refitSkin();
 });
 </script>

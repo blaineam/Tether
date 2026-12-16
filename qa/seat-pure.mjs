@@ -19,7 +19,7 @@ const db = JSON.parse(fs.readFileSync(skinsPath, "utf8")).skins;
 
 const between = (a, b) => { const i = html.indexOf(a), j = html.indexOf(b, i); assert.ok(i >= 0 && j > i, `markers ${a} .. ${b} in the page`); return html.slice(i + a.length, j); };
 const P = new Function(between("// <pure>", "// </pure>") + `
-  return { BUTTON_BITS, DIRS, BAR_H, S_MIN, skinPlan, skinRects, routeNew, routeTouches, routeSame, routeCopy, skinControlAt, sendDecide, inputMsg, coalesce, buzzOk, stallStep, stallLate, resolveDebug, fullscreenApi, fitBox, STALL_MS, STALL_BUSY_MS };`)();
+  return { BUTTON_BITS, DIRS, BAR_H, S_MIN, skinPlan, skinRects, routeNew, routeTouches, routeSame, routeCopy, skinControlAt, sendDecide, inputMsg, coalesce, buzzOk, stallStep, stallLate, resolveDebug, fullscreenApi, genMask, fsStep, FS_FAIL_MS, fitBox, STALL_MS, STALL_BUSY_MS };`)();
 
 const results = [];
 function test(name, fn) { try { fn(); results.push(true); console.log("ok   ", name); } catch (e) { results.push(false); console.log("FAIL ", name, "\n     ", e.message.split("\n").slice(0, 8).join("\n      ")); } }
@@ -199,6 +199,37 @@ test("full screen: standard API, prefixed API, and none (the button hides)", () 
   const pre = { documentElement: { webkitRequestFullscreen() { called = 100; } }, webkitFullscreenElement: null, webkitExitFullscreen() {} };
   const b = P.fullscreenApi(pre); assert.equal(b.can, true); b.toggle(); assert.equal(called, 100);
   assert.equal(P.fullscreenApi({ documentElement: {} }).can, false);
+});
+
+test("generic pad: the mask comes from the live pointer map, so a release after a re-measure is never lost", () => {
+  const a = {}, b = {}, c = {}, btns = [{ el: a, bit: 0 }, { el: b, bit: 3 }, { el: c, bit: 5 }];
+  const down = new Map([[1, a], [2, c]]);
+  assert.equal(P.genMask(btns, down), (1 << 0) | (1 << 5));
+  down.delete(2); assert.equal(P.genMask(btns, down), 1);
+  down.delete(1); assert.equal(P.genMask(btns, down), 0);
+  assert.equal(P.genMask([], new Map([[1, a]])), 0);
+  down.set(7, b); down.set(8, b); assert.equal(P.genMask(btns, down), 1 << 3);
+});
+test("generic pad: the page re-measures lazily on press, move and release, and lets go of everything on rebuild, blur and hide", () => {
+  const g = between("function genRefresh()", "function genStick");
+  assert.ok(/if \(!gen\.btns\) genMeasure\(\)/.test(g), "genRefresh measures when the rectangles were dropped");
+  assert.ok(/function genMove[^]*?if \(!gen\.btns\) genMeasure\(\)/.test(html), "genMove measures when the rectangles were dropped");
+  assert.ok(!/if \(gen\.btns\) genRefresh\(\)/.test(html), "release never skips the refresh");
+  assert.ok(/function release\(\)[^\n]*genReleaseAll\(\)/.test(html), "release() reaches the generic pad");
+  assert.ok(/function buildGenericPad\(\) \{\s*genReleaseAll\(\)/.test(html), "a rebuild releases first");
+  assert.ok(/pad\.onpointercancel = up/.test(html) && /addEventListener\("blur", release\)/.test(html) && /visibilitychange[^\n]*release\(\)/.test(html));
+});
+test("full screen: hidden when the document says it is disabled; enter then exit within 500 ms is a failure", () => {
+  const dis = { documentElement: { requestFullscreen() {} }, fullscreenEnabled: false };
+  assert.equal(P.fullscreenApi(dis).can, false);
+  assert.equal(P.fullscreenApi({ documentElement: { requestFullscreen() {} }, fullscreenEnabled: true }).can, true);
+  assert.equal(P.fullscreenApi({ documentElement: { requestFullscreen() {} } }).can, true);
+  const st = { at: 0 };
+  assert.equal(P.fsStep(st, true, 1000), false); assert.equal(P.fsStep(st, false, 1004), true, "exit 4 ms after enter");
+  assert.equal(P.fsStep(st, false, 1010), false, "no pending enter");
+  P.fsStep(st, true, 5000); assert.equal(P.fsStep(st, false, 5000 + P.FS_FAIL_MS), true);
+  P.fsStep(st, true, 9000); assert.equal(P.fsStep(st, false, 9000 + P.FS_FAIL_MS + 1), false, "a real session is not a failure");
+  assert.equal(P.fsStep(st, false, 20000), false);
 });
 
 // ---------- the input path calls nothing that forces layout or allocates objects of its own ----------
