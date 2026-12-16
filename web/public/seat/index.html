@@ -574,7 +574,10 @@ function skinGeometry(db, mode, W, H) {
   let s, svgH = H;
   if (mode === "p") {
     const padH0 = L.h - bottomTop;
-    s = Math.max(.6, Math.min(W / L.w, (innerHeight * .5) / padH0, 1.6));
+    // A phone held in the hand gets a big pad (half the window). A desktop browser has a keyboard and mouse: the pad is a small
+    // fallback there, so the picture keeps the room.
+    const desk = matchMedia("(pointer:fine)").matches && !(navigator.maxTouchPoints > 0);
+    s = Math.max(desk ? .5 : .6, Math.min(W / L.w, (innerHeight * (desk ? .24 : .5)) / padH0, desk ? 1 : 1.6));
     svgH = Math.ceil(padH0 * s + 6);
   } else s = Math.max(.7, Math.min(H / L.h, W / L.w, 1.7));
   const at = (c) => {

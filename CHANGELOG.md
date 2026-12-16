@@ -2,6 +2,9 @@
 
 ## Unreleased (security-2026-12-10)
 
+### Fixed
+- Seat page: in a desktop browser (mouse and keyboard, no touch) the on-screen controller is a small fallback, at most 24% of the window height and 1x scale, so the game picture keeps the room. Phones and tablets keep the large pad.
+
 ### Security
 - Web: peer-supplied ids can no longer reach `Object.prototype` (match scores use a null-prototype object); Kern word lists are HTML-escaped; Shooter tone lookup is guarded; Kern resonance parsing strips every `*`.
 - Web Kern: board dimensions from a peer board are coerced to integers before they reach the style attributes in `boardHTML` (letters were already escaped).
