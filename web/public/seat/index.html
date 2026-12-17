@@ -285,14 +285,17 @@ function routeCopy(from, to) { to.mask = from.mask; to.pressed = from.pressed; f
 
 // ----- what goes to the host, and when -----
 // Edges (a press or release) go out at once; sticks at most 30 a second; a held input repeats every 50 ms and an idle pad beats every 100 ms.
-// A backed-up uplink drops repeats, never an edge. `st` is { m, a0..a3, at }; returns whether to send now (and records it when it does).
+// The input channel never resends (a late button is worse than a lost one), so an edge is echoed twice, a frame apart: one lost packet
+// then costs a press or a release 16 ms instead of the 50 to 100 ms until the next repeat.
+// A backed-up uplink drops repeats and echoes, never an edge. `st` is { m, a0..a3, at, echo }; returns whether to send now (and records it when it does).
 function sendDecide(st, m, a0, a1, a2, a3, now, buffered) {
   const same = a0 === st.a0 && a1 === st.a1 && a2 === st.a2 && a3 === st.a3, moved = (a0 | a1 | a2 | a3) !== 0, since = now - st.at;
   let go;
-  if (m !== st.m) go = true;
+  if (m !== st.m) { go = true; st.echo = 2; }
+  else if (st.echo > 0 && since > 12) { go = true; st.echo--; }
   else if (!same) go = since > 33;
   else go = since > 100 || ((m !== 0 || moved) && since > 50);
-  if (go && m === st.m && same && buffered > 16384) go = false;
+  if (go && m === st.m && same && buffered > 16384) { go = false; st.echo = 0; }
   if (go) { st.m = m; st.a0 = a0; st.a1 = a1; st.a2 = a2; st.a3 = a3; st.at = now; }
   return go;
 }
@@ -303,6 +306,30 @@ function inputMsg(q, m, a0, a1, a2, a3) {
 function coalesce(schedule, fn) { let waiting = false; return () => { if (waiting) return; waiting = true; schedule(() => { waiting = false; fn(); }); }; }
 // A haptic tick at most every 35 ms, however many fingers land together.
 function buzzOk(st, now) { if (now - st.at < 35) return false; st.at = now; return true; }
+
+// ----- what the offer asks for, and how much picture to hold back -----
+// The host sends H.264 and nothing else, so the offer lists H.264 and, with it, the retransmission format (video/rtx). A list of H.264
+// alone drops rtx from the offer, and a host that was not offered rtx cannot resend a lost packet: every loss then freezes the picture
+// until the next keyframe, which is one a second at best. `caps` is RTCRtpReceiver.getCapabilities("video").codecs; [] = leave the
+// browser's own list alone.
+function videoCodecs(caps) {
+  const is = (c, t) => String(c.mimeType).toLowerCase() === t, h = caps.filter((c) => is(c, "video/h264"));
+  return h.length ? h.concat(caps.filter((c) => is(c, "video/rtx"))) : [];
+}
+// A resend takes a round trip. While packets are being lost the picture is held back that long (plus a frame or two), so the repair
+// arrives before its frame is due and nothing freezes; on a clean link nothing is held (a far-away one keeps a little, for reordering).
+function bufferMs(rtt, lossy) {
+  if (lossy) return Math.max(60, Math.min(200, Math.round(rtt + 40)));
+  return rtt > 100 ? Math.min(120, Math.round(rtt / 2)) : 0;
+}
+// "Lossy" = the browser asked for a resend within the last LOSS_HOLD_MS. `nacks` is the receiver's running count; `st` is { nacks, at }.
+const LOSS_HOLD_MS = 10000;
+function lossStep(st, now, nacks) {
+  if (typeof nacks !== "number") return false;
+  if (st.nacks >= 0 && nacks > st.nacks) st.at = now;
+  st.nacks = nacks;
+  return now - st.at < LOSS_HOLD_MS;
+}
 
 // ----- the stall watchdog -----
 // A picture can stop while the connection stays up. If no frame is shown for STALL_MS, ask the host for a fresh keyframe (a big, costly
@@ -450,7 +477,7 @@ async function makeOffer() {
   pc.addTransceiver("audio", { direction: "recvonly" });
   try {
     const caps = RTCRtpReceiver.getCapabilities("video").codecs;
-    const h = caps.filter((c) => c.mimeType === "video/H264");
+    const h = videoCodecs(caps);
     if (h.length) vt.setCodecPreferences(h);
   } catch {}
   for (const r of pc.getReceivers()) { try { r.playoutDelayHint = 0; } catch {} try { r.jitterBufferTarget = 0; } catch {} }
@@ -468,7 +495,7 @@ async function makeOffer() {
   };
   pc.onconnectionstatechange = () => {
     const s = pc.connectionState;
-    if (s === "connected") { S.live = true; clearTimeout(S.connectTimer); try { S.ws.close(); } catch {} veil(""); document.body.classList.add("live"); S.stage = "live"; startStats(); watchStall(); }
+    if (s === "connected") { S.live = true; clearTimeout(S.connectTimer); try { S.ws.close(); } catch {} veil(""); document.body.classList.add("live"); S.stage = "live"; startStats(); watchStall(); watchLoss(); }
     if ((s === "failed" || s === "closed") && S.stage !== "failed") fail(S.live ? (S.hostPaused ? "Your friend left Parlor for a while and the connection ended. When they are back in the game, tap Try again." : "The connection dropped.") : "Couldn't connect directly. Some networks block this kind of connection. Try another network or Wi-Fi.");
     if (s === "disconnected" && S.live) veil("Connection hiccup...");
     if (s === "connected") veil("");
@@ -501,11 +528,23 @@ function onCtl(txt) {
   else if (m.t === "paused") hostPaused(m.text);
   else if (m.t === "resumed") hostResumed();
 }
-// A far-away link loses and reorders packets: a little buffer rides over that instead of freezing. Close by, keep none.
+// How much picture to hold back (`bufferMs`): none on a clean link close by, a round trip while packets are being lost.
 function steadyBuffer() {
-  const rtt = pct(S.lat, .5), ms = rtt > 100 ? Math.min(120, Math.round(rtt / 2)) : 0;
-  if (ms === S.buffer || !S.pc) return; S.buffer = ms;
+  const ms = bufferMs(pct(S.lat, .5), S.lossy);
+  if (ms === S.buffer || !S.pc || S.stalled) return; S.buffer = ms;
   for (const r of S.pc.getReceivers()) { try { r.jitterBufferTarget = ms; } catch {} try { r.playoutDelayHint = ms / 1000; } catch {} }
+}
+// Every two seconds: has the browser had to ask for resends? Only the video receiver's own report is read (a few entries, not the whole
+// connection's), so this costs the picture nothing.
+const lossSt = { nacks: -1, at: -1e9 };
+function watchLoss() {
+  if (S.lossTimer) return;
+  S.lossTimer = setInterval(async () => {
+    const r = S.pc && S.pc.getReceivers().find((x) => x.track && x.track.kind === "video"); if (!r || !r.getStats) return;
+    let nacks; try { (await r.getStats()).forEach((x) => { if (x.type === "inbound-rtp") nacks = x.nackCount; }); } catch { return; }
+    const lossy = lossStep(lossSt, performance.now(), nacks);
+    if (lossy !== !!S.lossy) { S.lossy = lossy; steadyBuffer(); }
+  }, 2000);
 }
 function pingLoop() { if (S.ctl && S.ctl.readyState === "open") S.ctl.send(JSON.stringify({ t: "ping", ts: performance.now() })); }
 

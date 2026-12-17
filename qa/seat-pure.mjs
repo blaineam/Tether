@@ -19,7 +19,7 @@ const db = JSON.parse(fs.readFileSync(skinsPath, "utf8")).skins;
 
 const between = (a, b) => { const i = html.indexOf(a), j = html.indexOf(b, i); assert.ok(i >= 0 && j > i, `markers ${a} .. ${b} in the page`); return html.slice(i + a.length, j); };
 const P = new Function(between("// <pure>", "// </pure>") + `
-  return { BUTTON_BITS, DIRS, BAR_H, S_MIN, skinPlan, skinRects, routeNew, routeTouches, routeSame, routeCopy, skinControlAt, sendDecide, inputMsg, coalesce, buzzOk, stallStep, stallLate, resolveDebug, fullscreenApi, genMask, fsStep, FS_FAIL_MS, fitBox, STALL_MS, STALL_BUSY_MS };`)();
+  return { BUTTON_BITS, DIRS, BAR_H, S_MIN, skinPlan, skinRects, routeNew, routeTouches, routeSame, routeCopy, skinControlAt, sendDecide, inputMsg, coalesce, buzzOk, stallStep, stallLate, resolveDebug, fullscreenApi, genMask, fsStep, FS_FAIL_MS, fitBox, STALL_MS, STALL_BUSY_MS, videoCodecs, bufferMs, lossStep, LOSS_HOLD_MS };`)();
 
 const results = [];
 function test(name, fn) { try { fn(); results.push(true); console.log("ok   ", name); } catch (e) { results.push(false); console.log("FAIL ", name, "\n     ", e.message.split("\n").slice(0, 8).join("\n      ")); } }
@@ -160,6 +160,36 @@ test("send decision: edges at once, sticks at most 30/s, held input every 50 ms,
   assert.equal(P.sendDecide(st, 0, 0, 0, 0, 0, 81, 99999), true, "a release does");
   assert.equal(P.inputMsg(7, 256, 0, 0, 0, 0), '{"t":"in","q":7,"m":256}');
   assert.deepEqual(JSON.parse(P.inputMsg(8, 4, 32767, 0, -5, 0)), { t: "in", q: 8, m: 4, a: [32767, 0, -5, 0] });
+});
+test("an edge is echoed twice within 40 ms, so one lost packet does not delay a press or a release", () => {
+  const fresh = () => ({ m: 0, a0: 0, a1: 0, a2: 0, a3: 0, at: -1e9 });
+  const times = (mask) => { const st = fresh(), out = []; P.sendDecide(st, 0, 0, 0, 0, 0, 0, 0); for (let t = 100; t < 400; t += 1000 / 120) if (P.sendDecide(st, mask(t), 0, 0, 0, 0, t, 0)) out.push(Math.round(t - 100)); return out; };
+  const press = times(() => 1);
+  assert.equal(press[0], 0, "the press itself goes at once");
+  assert.ok(press[1] >= 12 && press[2] <= 40 && press[2] - press[1] >= 12, "two echoes, a frame apart: " + press.slice(0, 4));
+  assert.ok(press[3] - press[2] > 45, "then the usual 50 ms repeat: " + press.slice(0, 5));
+  const tap = times((t) => (t < 100 + 20 ? 1 : 0));   // down for 20 ms: the release takes the echoes over
+  assert.ok(tap[0] === 0 && tap[1] >= 12 && tap[2] >= 20 && tap[4] <= tap[2] + 40 && tap[5] - tap[4] > 90, "release, its two echoes, then the idle beat: " + tap.slice(0, 6));
+  const st = fresh(); P.sendDecide(st, 1, 0, 0, 0, 0, 0, 99999);
+  assert.equal(P.sendDecide(st, 1, 0, 0, 0, 0, 20, 99999), false, "no echo into a backed-up uplink");
+  assert.equal(P.sendDecide(st, 1, 0, 0, 0, 0, 40, 0), false, "and a skipped echo is not sent late");
+});
+// ---------- the offer and the buffer ----------
+test("the offer asks for H.264 and its retransmission format, and nothing else", () => {
+  const caps = [{ mimeType: "video/VP8" }, { mimeType: "video/rtx" }, { mimeType: "video/H264", sdpFmtpLine: "a" }, { mimeType: "video/H264", sdpFmtpLine: "b" }, { mimeType: "video/red" }, { mimeType: "video/ulpfec" }];
+  assert.deepEqual(P.videoCodecs(caps).map((c) => c.mimeType), ["video/H264", "video/H264", "video/rtx"], "without video/rtx the host cannot resend a lost packet: every loss freezes the picture until a keyframe");
+  assert.deepEqual(P.videoCodecs([{ mimeType: "video/VP8" }, { mimeType: "video/rtx" }]), [], "no H.264: leave the browser's own list alone");
+});
+test("the picture is held back by a round trip only while packets are being lost", () => {
+  assert.equal(P.bufferMs(30, false), 0); assert.equal(P.bufferMs(90, false), 0, "a clean link keeps no buffer");
+  assert.equal(P.bufferMs(160, false), 80); assert.equal(P.bufferMs(400, false), 120);
+  assert.equal(P.bufferMs(90, true), 130, "a resend takes a round trip: hold the picture that long and the repair is invisible");
+  assert.equal(P.bufferMs(5, true), 60); assert.equal(P.bufferMs(400, true), 200, "never more than a fifth of a second");
+  const st = { nacks: -1, at: -1e9 };
+  assert.equal(P.lossStep(st, 0, 0), false, "the first reading only sets the baseline"); assert.equal(P.lossStep(st, 2000, 0), false);
+  assert.equal(P.lossStep(st, 4000, 3), true, "resends were asked for"); assert.equal(P.lossStep(st, 6000, 3), true);
+  assert.equal(P.lossStep(st, 4000 + P.LOSS_HOLD_MS - 1, 3), true); assert.equal(P.lossStep(st, 4000 + P.LOSS_HOLD_MS, 3), false, "calm again after the hold");
+  assert.equal(P.lossStep(st, 30000, undefined), false, "a browser without the counter never reads as lossy");
 });
 test("coalescing: any number of events in a frame cost one pass", () => {
   const queue = []; let runs = 0; const go = P.coalesce((f) => queue.push(f), () => runs++);
