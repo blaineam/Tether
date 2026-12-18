@@ -271,6 +271,19 @@ test("input path: no layout reads, no DOM queries, no stringify, no array buildi
   assert.ok(/requestAnimationFrame|coalesce/.test(path), "moves are coalesced to the frame");
 });
 
+// ---------- sideways, the pad is taken out of the grid: it must also drop its portrait grid placement ----------
+// Portrait puts the pad in grid row 3, centred. The sideways grid has two rows, and an absolutely positioned grid child is laid out in its
+// grid area: left there, the pad was a 0 x 0 box below the screen and no control was drawn (found by the browser suite, which CI does not run).
+test("landscape: the pad's rule leaves the grid (no row 3, stretched), so its box is the whole room under the bar", () => {
+  const css = between("<style>", "</style>"), at = css.indexOf("@media (orientation:landscape) and (pointer:coarse) and (max-height:520px)");
+  assert.ok(at >= 0, "the sideways media block exists");
+  const rule = (css.slice(at).match(/#pad, #pad\.on, #pad\.skin, #pad\.skin\.on \{([^}]*)\}/) || [])[1];
+  assert.ok(rule, "the sideways #pad rule exists");
+  for (const need of ["position:absolute", "grid-row:auto", "grid-column:auto", "justify-self:stretch", "align-self:stretch"]) assert.ok(rule.includes(need), `the sideways #pad rule has ${need}`);
+  const base = (css.match(/\n\s*#pad \{([^}]*)\}/) || [])[1] || "";
+  assert.ok(/grid-row:3/.test(base) && /justify-self:center/.test(base), "portrait still places the pad in row 3, centred (if this changes, revisit the sideways rule)");
+});
+
 const failed = results.filter((r) => !r).length;
 console.log(`\n${results.length - failed}/${results.length} passed`);
 process.exit(failed ? 1 : 0);
