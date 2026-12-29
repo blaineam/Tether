@@ -1,12 +1,13 @@
-# The browser seat page's node-only checks (no browser): layout geometry for every system's skin, touch routing, send rate, stall watchdog.
+# The browser seat page. `pure`: node only, layout geometry for every system's skin, touch routing, send rate, stall watchdog.
+# `layers`: the page in the runner's own Chrome, one drawing pass per video frame for every pad (a second one halves the frame rate on phones).
 name: seat-page
 
 on:
   pull_request:
-    paths: ["web/public/seat/**", "qa/seat-pure.mjs", ".github/workflows/seat-page.yml"]
+    paths: ["web/public/seat/**", "qa/seat-*.mjs", ".github/workflows/seat-page.yml"]
   push:
     branches: [main]
-    paths: ["web/public/seat/**", "qa/seat-pure.mjs", ".github/workflows/seat-page.yml"]
+    paths: ["web/public/seat/**", "qa/seat-*.mjs", ".github/workflows/seat-page.yml"]
   workflow_dispatch:
 
 permissions:
@@ -19,3 +20,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: node qa/seat-pure.mjs
+  layers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy: { fail-fast: false, matrix: { turn: [sideways, upright] } }
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm install --no-save --no-package-lock --ignore-scripts playwright-core@1.63.0
+        working-directory: qa
+      - run: node qa/seat-layers.mjs ${{ matrix.turn }}
+        env: { CHROME_PATH: /usr/bin/google-chrome }
