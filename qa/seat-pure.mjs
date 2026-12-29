@@ -19,7 +19,7 @@ const db = JSON.parse(fs.readFileSync(skinsPath, "utf8")).skins;
 
 const between = (a, b) => { const i = html.indexOf(a), j = html.indexOf(b, i); assert.ok(i >= 0 && j > i, `markers ${a} .. ${b} in the page`); return html.slice(i + a.length, j); };
 const P = new Function(between("// <pure>", "// </pure>") + `
-  return { BUTTON_BITS, DIRS, BAR_H, S_MIN, skinPlan, skinRects, routeNew, routeTouches, routeSame, routeCopy, skinControlAt, sendDecide, inputMsg, coalesce, buzzOk, stallStep, stallLate, resolveDebug, fullscreenApi, genMask, fsStep, FS_FAIL_MS, fitBox, STALL_MS, STALL_BUSY_MS, videoCodecs, bufferMs, lossStep, LOSS_HOLD_MS };`)();
+  return { BUTTON_BITS, DIRS, BAR_H, S_MIN, skinPlan, skinHands, skinRects, routeNew, routeTouches, routeSame, routeCopy, skinControlAt, sendDecide, inputMsg, coalesce, buzzOk, stallStep, stallLate, resolveDebug, fullscreenApi, genMask, fsStep, FS_FAIL_MS, fitBox, STALL_MS, STALL_BUSY_MS, videoCodecs, bufferMs, lossStep, LOSS_HOLD_MS };`)();
 
 const results = [];
 function test(name, fn) { try { fn(); results.push(true); console.log("ok   ", name); } catch (e) { results.push(false); console.log("FAIL ", name, "\n     ", e.message.split("\n").slice(0, 8).join("\n      ")); } }
@@ -282,6 +282,24 @@ test("landscape: the pad's rule leaves the grid (no row 3, stretched), so its bo
   for (const need of ["position:absolute", "grid-row:auto", "grid-column:auto", "justify-self:stretch", "align-self:stretch"]) assert.ok(rule.includes(need), `the sideways #pad rule has ${need}`);
   const base = (css.match(/\n\s*#pad \{([^}]*)\}/) || [])[1] || "";
   assert.ok(/grid-row:3/.test(base) && /justify-self:center/.test(base), "portrait still places the pad in row 3, centred (if this changes, revisit the sideways rule)");
+});
+
+// ---------- the pad must not cost the picture a second drawing pass (measured for real, in a browser, by qa/seat-layers.mjs in the Tether repo) ----------
+test("sideways: the pad is two pieces, each ending before the picture starts, every skin", () => {
+  const problems = [];
+  for (const vp of [...VIEWPORTS.filter((v) => v.mode === "l"), { w: 851, h: 393 }, { w: 844, h: 390 }]) for (const [key, skin] of Object.entries(db)) for (const [an, aspect] of ASPECTS) {
+    const W = vp.w, H = vp.h - P.BAR_H, plan = P.skinPlan(skin, "l", W, H, aspect), hands = P.skinHands(plan), box = P.fitBox(plan.pic.w, plan.pic.h, aspect), x = plan.pic.x + (plan.pic.w - box.w) / 2;
+    if (hands.l > x + .5 || W - hands.r < x + box.w - .5) problems.push(`${key} ${an} ${W}x${vp.h}: a hand reaches over the picture`);
+    for (const R of shown(P.skinRects(plan))) if (hands.right[R.i] ? R.f.x < W - hands.r : R.f.x + R.f.w > hands.l) problems.push(`${key} ${an} ${W}x${vp.h}: ${mine(R)} is cut off by its piece`);
+  }
+  assert.deepEqual(problems, []);
+});
+test("no layer or opacity around the whole pad sideways, and no opacity around it upright", () => {
+  const css = between("<style>", "</style>"), side = css.slice(css.indexOf("@media (orientation:landscape) and (pointer:coarse) and (max-height:520px)"));
+  assert.match(side, /#pad\.skin \{ transform:none; contain:layout style; \}/, "sideways #pad itself is no layer");
+  for (const m of css.matchAll(/(?:^|[},])\s*#pad(?:\.[a-z]+)*\s*\{([^}]*)\}/g)) assert.ok(!/opacity|filter|will-change/.test(m[1]), "nothing on #pad that groups its layers: " + m[0]);
+  const draw = between("function drawSkin(", "function drawPadCtl(");
+  assert.match(draw, /const root = sv\("g", \{\}, svgs\[0\]\)/, "the group every control sits in has no opacity of its own");
 });
 
 const failed = results.filter((r) => !r).length;
