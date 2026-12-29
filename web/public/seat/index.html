@@ -141,7 +141,7 @@
 
 <div id="stage">
   <div id="top"><div id="chip" class="seat" role="button" aria-label="Your seat. Press and hold for connection details">Connecting</div><button id="more" type="button" class="alt" aria-label="Menu" aria-haspopup="true" aria-expanded="false">&#8943;</button></div>
-  <div id="vwrap"><video id="v" autoplay playsinline webkit-playsinline disablepictureinpicture disableremoteplayback></video><div id="crt"></div><div id="hud"><span id="h-ping" hidden></span><span id="h-fps"></span><span id="h-mbps"></span><span id="h-loss" class="warn" hidden>lossy link</span><span id="h-stall" class="warn" hidden>picture stalled, asking for a new frame</span></div><div id="veil">Connecting...</div><div id="tap"><button id="tapbtn">Tap to start the game</button></div><div id="paused"></div></div>
+  <div id="vwrap"><video id="v" autoplay playsinline webkit-playsinline disablepictureinpicture disableremoteplayback></video><div id="crt"></div><div id="hud"><span id="h-ping" hidden></span><span id="h-fps"></span><span id="h-mbps"></span><span id="h-loss" class="warn" hidden>lossy link</span><span id="h-stall" class="warn" hidden>stalled</span><span id="h-froze" hidden></span></div><div id="veil">Connecting...</div><div id="tap"><button id="tapbtn">Tap to start the game</button></div><div id="paused"></div></div>
   <div id="pad"></div>
   <p class="muted" id="keys">Arrows or WASD move, Z/X/C/V buttons, E/R shoulders, Enter start, Shift select. Gamepads work too. On systems with analog sticks, arrows and IJKL are the sticks.</p>
 </div>
@@ -365,20 +365,33 @@ function lossStep(st, now, nacks) {
 // frame), with a back-off. Two things must never look like a stall: the page's own thread being blocked (the check ran late), and a burst
 // of input (`busy`): a keyframe is the heaviest thing the host can send, so asking for one while thumbs are busy only makes it worse.
 // A busy page is believed for STALL_BUSY_MS; a picture still frozen after that is asked about regardless.
-const STALL_MS = 700, STALL_BUSY_MS = 4000, WATCH_MS = 250;
-function stallStep(st, now, count, active, busy) {
+// One case needs no waiting: `broken`, video keeps arriving and none of it is shown (`stallFlow`). Then the decoder has lost its thread and only
+// a keyframe brings the picture back, however busy the thumbs are. Waiting out the busy rule there cost over three seconds of frozen picture.
+const STALL_MS = 700, STALL_BUSY_MS = 4000, STALL_BROKEN_MS = 450, WATCH_MS = 250;
+function stallStep(st, now, count, active, busy, broken) {
   if (!active || count !== st.count) {
     const recovered = active && st.stalled; st.count = count; st.at = now; st.stalled = false; st.tries = 0; st.asked = 0;
     return recovered ? "recovered" : "ok";
   }
   const since = now - st.at;
-  if (since < STALL_MS) return "ok";
-  if (busy && since < STALL_BUSY_MS) return "ok";
+  if (since < (broken ? STALL_BROKEN_MS : STALL_MS)) return "ok";
+  if (busy && !broken && since < STALL_BUSY_MS) return "ok";
   const first = !st.stalled; st.stalled = true;
   const gap = Math.min(2000, 500 * 2 ** Math.min(st.tries, 2));
   if (now - st.asked < gap) return first ? "relax" : "ok";
   st.asked = now; st.tries++;
   return first ? "ask+relax" : "ask";
+}
+// Reads two looks at the video receiver ({ recv, dec, lost }: packets in, frames decoded, packets lost), taken while no new
+// frame was shown. A resend needs a round trip, so a repair that is on its way shows up as decoded frames before the second look.
+const STALL_FLOW_PKTS = 6;
+function stallFlow(a, b) { return !!a && !!b && b.dec === a.dec && b.recv - a.recv >= STALL_FLOW_PKTS; }
+// What a freeze was, in a word or two for the connection details, so one screenshot tells the causes apart. `calm` is the last look while the
+// picture still moved, `first` and `last` the first and last look of the freeze.
+function stallWhy(calm, first, last, broken) {
+  if (!first || !last) return "";
+  if (broken) return calm && last.lost > calm.lost ? "lost data" : "decoder"; // video came in: with a hole in it, or whole and the phone did not decode it
+  return last.dec - first.dec > 2 ? "not drawn" : "no data";                 // decoded but never on screen; or nothing came in: the connection paused
 }
 // The watchdog's own timer ran far later than it asked to: the page was blocked, so frames it could not count prove nothing.
 function stallLate(st, last, now) { if (last && now - last > 3 * WATCH_MS) { st.at = now; return true; } return false; }
@@ -425,7 +438,7 @@ const LAYOUTS = {
 const KEYS = { ArrowUp:4, KeyW:4, ArrowDown:5, KeyS:5, ArrowLeft:6, KeyA:6, ArrowRight:7, KeyD:7,
   KeyZ:0, KeyJ:0, KeyX:8, KeyK:8, KeyC:1, KeyU:1, KeyV:9, KeyI:9, KeyE:10, KeyR:11, Enter:3, ShiftLeft:2, ShiftRight:2, Space:8 };
 
-const S = { gid: Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join(""), ws:null, myId:-1, hostId:-1, pc:null, ctl:null, inp:null, seat:-1, layout:"generic", rtt:-1, mask:0, seq:0, held:new Set(), padMask:0, kbMask:0, touchMask:0, gpMask:0,
+const S = { froze: { n: 0, ms: 0, why: "" }, calm: null, look: null, gid: Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join(""), ws:null, myId:-1, hostId:-1, pc:null, ctl:null, inp:null, seat:-1, layout:"generic", rtt:-1, mask:0, seq:0, held:new Set(), padMask:0, kbMask:0, touchMask:0, gpMask:0,
   ax:[0,0,0,0], kbAx:[0,0,0,0], touchAx:[0,0,0,0], gpAx:[0,0,0,0], spec:null, games:[], covers:new Map(), asking:new Set(), system:"", telemetry:new Map(), lat:[], link:[], frameLat:[], inputLat:[], pending:new Map(), live:false, started:0, lastBytes:0, lastT:0, kbps:0, fps:0, frames:0, lastFrames:0, secret:"", code:"", name:"", stage:"idle", relay:null, debug:false, gpPresent:false, lastInput:0, watchAt:0 };
 window.__seat = S;
 
@@ -570,7 +583,7 @@ function watchLoss() {
   if (S.lossTimer) return;
   S.lossTimer = setInterval(async () => {
     const r = S.pc && S.pc.getReceivers().find((x) => x.track && x.track.kind === "video"); if (!r || !r.getStats) return;
-    let nacks, rtt; try { (await r.getStats()).forEach((x) => { if (x.type === "inbound-rtp") nacks = x.nackCount; else if (x.type === "candidate-pair" && x.currentRoundTripTime > 0 && (x.nominated || rtt === undefined)) rtt = x.currentRoundTripTime * 1000; }); } catch { return; }
+    let nacks, rtt; try { (await r.getStats()).forEach((x) => { if (x.type === "inbound-rtp") { nacks = x.nackCount; if (!flow.first) S.calm = { recv: x.packetsReceived || 0, dec: x.framesDecoded || 0, lost: x.packetsLost || 0 }; } else if (x.type === "candidate-pair" && x.currentRoundTripTime > 0 && (x.nominated || rtt === undefined)) rtt = x.currentRoundTripTime * 1000; }); } catch { return; }
     if (rtt !== undefined) { S.link.push(rtt); if (S.link.length > 5) S.link.shift(); }
     S.lossy = lossStep(lossSt, performance.now(), nacks);
     steadyBuffer();
@@ -604,6 +617,7 @@ function hudUpdate() {
   hudPut("h-fps", S.fps + " fps"); $("h-fps").className = S.fps && S.fps < 25 ? "warn" : "";
   hudPut("h-mbps", (S.kbps / 1000).toFixed(1) + " Mbps");
   $("h-loss").hidden = !(S.recvd && S.lost / (S.lost + S.recvd) > 0.02); $("h-stall").hidden = !S.stalled;
+  hudPut("h-froze", S.froze.n ? "froze " + S.froze.n + "x, " + (S.froze.ms / 1000).toFixed(1) + " s" + (S.froze.why ? ", " + S.froze.why : "") : "");
 }
 
 // ---------- video frame telemetry (spike + debug HUD) ----------
@@ -658,8 +672,22 @@ function startStats() {
 // (older hosts ignore the message; the browser's own PLI still goes out), give the jitter buffer some room, and keep asking with a
 // back-off until frames flow again. `stallStep` (above, pure) is the whole decision. Two things never count as a stall: this page's own
 // thread being blocked (frames are counted by the video element, not by callbacks on this thread, so a busy page still sees them; and a
-// check that runs late is thrown away), and a burst of input, since a keyframe is the costliest thing the host can send.
+// check that runs late is thrown away), and a burst of input, since a keyframe is the costliest thing the host can send. A burst of input is no
+// excuse once the receiver itself says that video is coming in and none of it is decoded: that is looked up only while the picture stands still.
 const stall = { count: -1, at: 0, stalled: false, tries: 0, asked: 0 };
+const flow = { first: null, broken: false, busy: false };
+async function videoLook() {
+  const r = S.pc && S.pc.getReceivers().find((x) => x.track && x.track.kind === "video"); if (!r || !r.getStats) return null;
+  let v = null; try { (await r.getStats()).forEach((x) => { if (x.type === "inbound-rtp") v = { recv: x.packetsReceived || 0, dec: x.framesDecoded || 0, lost: x.packetsLost || 0 }; }); } catch {}
+  return v;
+}
+// While no new frame shows: the first look is the yardstick, every later one is held against the one before it, so the first packets after a pause do not count.
+async function watchFlow(at) {
+  if (flow.busy) return; flow.busy = true;
+  const v = await videoLook(); flow.busy = false;
+  if (!v || stall.at !== at) return;           // a frame came meanwhile
+  const prev = S.look; S.look = v; if (!flow.first) flow.first = v; else if (stallFlow(prev, v)) flow.broken = true;
+}
 // Frames the video element has put on screen: counted by the browser's compositor, so they keep counting while this page's thread is busy
 // (a requestVideoFrameCallback tally would lose every frame that finished while a handler ran, and read as 0-1 fps exactly when input is heaviest).
 function shownFrames() {
@@ -674,11 +702,16 @@ function watchStall() {
     const late = stallLate(stall, S.watchAt, now); S.watchAt = now; if (late) return;
     const frames = shownFrames();
     const active = S.live && S.stage === "live" && !document.hidden && !S.hostPaused && (frames > 0 || v.videoWidth > 0);
-    const act = stallStep(stall, now, frames, active, now - S.lastInput < 1500);
+    const since = now - stall.at, was = stall.count, broken = flow.broken;
+    const act = stallStep(stall, now, frames, active, now - S.lastInput < 1500, broken);
+    if (stall.at === now) {                      // a new frame (or not playing): the freeze, if there was one, is over
+      if (S.debug && active && was >= 0 && since >= STALL_BROKEN_MS) { S.froze.n++; S.froze.ms = Math.round(since); S.froze.why = stallWhy(S.calm, flow.first, S.look, broken); }
+      flow.first = null; flow.broken = false;
+    } else if (active && since >= WATCH_MS - 20) watchFlow(stall.at);
     if (act === "ok") return;
     if (act === "recovered") { S.stalled = false; S.buffer = undefined; steadyBuffer(); hudUpdate(); return; }
-    if (act.includes("relax")) { S.stalled = true; for (const r of S.pc ? S.pc.getReceivers() : []) { try { r.jitterBufferTarget = 150; } catch {} try { r.playoutDelayHint = .15; } catch {} } hudUpdate(); }
-    if (act.includes("ask")) { ctl({ t: "key", why: "stall", ms: Math.round(now - stall.at) }); if (v.paused) v.play().catch(needTap); }
+    if (act.includes("relax")) { S.stalled = true; for (const r of S.pc && !broken ? S.pc.getReceivers() : []) { try { r.jitterBufferTarget = 150; } catch {} try { r.playoutDelayHint = .15; } catch {} } hudUpdate(); }
+    if (act.includes("ask")) { ctl({ t: "key", why: broken ? "broken" : "stall", ms: Math.round(now - stall.at) }); if (v.paused) v.play().catch(needTap); }
   }, WATCH_MS);
 }
 

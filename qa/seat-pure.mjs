@@ -19,7 +19,7 @@ const db = JSON.parse(fs.readFileSync(skinsPath, "utf8")).skins;
 
 const between = (a, b) => { const i = html.indexOf(a), j = html.indexOf(b, i); assert.ok(i >= 0 && j > i, `markers ${a} .. ${b} in the page`); return html.slice(i + a.length, j); };
 const P = new Function(between("// <pure>", "// </pure>") + `
-  return { BUTTON_BITS, DIRS, BAR_H, S_MIN, skinPlan, skinHands, skinRects, routeNew, routeTouches, routeSame, routeCopy, skinControlAt, sendDecide, inputMsg, coalesce, buzzOk, stallStep, stallLate, resolveDebug, fullscreenApi, genMask, fsStep, FS_FAIL_MS, fitBox, STALL_MS, STALL_BUSY_MS, videoCodecs, bufferMs, linkRtt, lossStep, LOSS_HOLD_MS };`)();
+  return { BUTTON_BITS, DIRS, BAR_H, S_MIN, skinPlan, skinHands, skinRects, routeNew, routeTouches, routeSame, routeCopy, skinControlAt, sendDecide, inputMsg, coalesce, buzzOk, stallStep, stallLate, stallFlow, stallWhy, STALL_BROKEN_MS, STALL_FLOW_PKTS, resolveDebug, fullscreenApi, genMask, fsStep, FS_FAIL_MS, fitBox, STALL_MS, STALL_BUSY_MS, WATCH_MS, videoCodecs, bufferMs, linkRtt, lossStep, LOSS_HOLD_MS };`)();
 
 const results = [];
 function test(name, fn) { try { fn(); results.push(true); console.log("ok   ", name); } catch (e) { results.push(false); console.log("FAIL ", name, "\n     ", e.message.split("\n").slice(0, 8).join("\n      ")); } }
@@ -222,6 +222,25 @@ test("stall watchdog: a burst of input never asks for a keyframe, a frozen pictu
   for (let t = 250; t < P.STALL_BUSY_MS; t += 250) { const a = P.stallStep(st, t, 5, true, true); if (a.includes("ask") || a.includes("relax")) asks.push(t); }
   assert.deepEqual(asks, [], "no ask or buffer change while thumbs are busy");
   assert.ok(P.stallStep(st, P.STALL_BUSY_MS + 250, 5, true, true).includes("ask"), "a picture frozen for seconds is asked about even mid-play");
+});
+test("stall watchdog: video that keeps arriving while none is shown is asked about at once, thumbs busy or not", () => {
+  // The freeze of 2026-12-29: 0 fps with 0.6 Mbps coming in and no "stalled" tag, because the player was pressing buttons.
+  const st = fresh(); P.stallStep(st, 0, 5, true, true, false); let first = -1;
+  for (let t = 250; t <= 3000 && first < 0; t += 250) if (P.stallStep(st, t, 5, true, true, t >= 500).includes("ask")) first = t;
+  assert.equal(first, 500); assert.ok(P.STALL_BROKEN_MS <= 500 && P.STALL_BROKEN_MS > 2 * P.WATCH_MS - 100, "two looks fit, a resend over a normal link fits");
+  const look = (recv, dec, lost = 0) => ({ recv, dec, lost });
+  assert.equal(P.stallFlow(look(100, 30), look(140, 30)), true, "packets in, nothing decoded");
+  assert.equal(P.stallFlow(look(100, 30), look(140, 33)), false, "the resends arrived: it is moving again");
+  assert.equal(P.stallFlow(look(100, 30), look(102, 30)), false, "the connection paused: a keyframe could not get through either");
+  assert.equal(P.stallFlow(null, look(9, 9)), false);
+});
+test("stall watchdog: a freeze is named by what the receiver saw", () => {
+  const look = (recv, dec, lost = 0) => ({ recv, dec, lost }), calm = look(90, 28, 3);
+  assert.equal(P.stallWhy(calm, look(100, 30, 5), look(190, 30, 5), true), "lost data");
+  assert.equal(P.stallWhy(calm, look(100, 30, 3), look(190, 30, 3), true), "decoder");
+  assert.equal(P.stallWhy(calm, look(100, 30, 3), look(101, 30, 3), false), "no data");
+  assert.equal(P.stallWhy(calm, look(100, 30, 3), look(190, 45, 3), false), "not drawn");
+  assert.equal(P.stallWhy(calm, null, null, false), "");
 });
 test("stall watchdog: a blocked page (the check ran late) is not a stalled picture", () => {
   const st = fresh(); P.stallStep(st, 0, 5, true); P.stallStep(st, 250, 5, true);
