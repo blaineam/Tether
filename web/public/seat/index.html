@@ -337,9 +337,19 @@ function videoCodecs(caps) {
 }
 // A resend takes a round trip. While packets are being lost the picture is held back that long (plus a frame or two), so the repair
 // arrives before its frame is due and nothing freezes; on a clean link nothing is held (a far-away one keeps a little, for reordering).
+// In steps of 20 ms: every change of the target makes the browser stretch or squeeze the picture and the sound.
+const BUFFER_STEP = 20;
 function bufferMs(rtt, lossy) {
-  if (lossy) return Math.max(60, Math.min(200, Math.round(rtt + 40)));
-  return rtt > 100 ? Math.min(120, Math.round(rtt / 2)) : 0;
+  const step = (ms) => Math.ceil(ms / BUFFER_STEP) * BUFFER_STEP;
+  if (lossy) return Math.max(60, Math.min(200, step(rtt + 40)));
+  return rtt > 100 ? Math.min(120, step(rtt / 2)) : 0;
+}
+// The round trip `bufferMs` goes by, in ms: the middle of the connection's own last five measurements. The page's ping (`pings`) only stands in
+// until there is one. It reads up to 100 ms too long while someone is tapping, because the browser puts ordinary messages aside for a moment after
+// every touch, so going by it held the picture back exactly when buttons were being pressed.
+function linkRtt(own, pings) {
+  const a = own.length ? own : pings; if (!a.length) return -1;
+  const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(s.length / 2))];
 }
 // "Lossy" = the browser asked for a resend within the last LOSS_HOLD_MS. `nacks` is the receiver's running count; `st` is { nacks, at }.
 const LOSS_HOLD_MS = 10000;
@@ -416,7 +426,7 @@ const KEYS = { ArrowUp:4, KeyW:4, ArrowDown:5, KeyS:5, ArrowLeft:6, KeyA:6, Arro
   KeyZ:0, KeyJ:0, KeyX:8, KeyK:8, KeyC:1, KeyU:1, KeyV:9, KeyI:9, KeyE:10, KeyR:11, Enter:3, ShiftLeft:2, ShiftRight:2, Space:8 };
 
 const S = { gid: Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join(""), ws:null, myId:-1, hostId:-1, pc:null, ctl:null, inp:null, seat:-1, layout:"generic", rtt:-1, mask:0, seq:0, held:new Set(), padMask:0, kbMask:0, touchMask:0, gpMask:0,
-  ax:[0,0,0,0], kbAx:[0,0,0,0], touchAx:[0,0,0,0], gpAx:[0,0,0,0], spec:null, games:[], covers:new Map(), asking:new Set(), system:"", telemetry:new Map(), lat:[], frameLat:[], inputLat:[], pending:new Map(), live:false, started:0, lastBytes:0, lastT:0, kbps:0, fps:0, frames:0, lastFrames:0, secret:"", code:"", name:"", stage:"idle", relay:null, debug:false, gpPresent:false, lastInput:0, watchAt:0 };
+  ax:[0,0,0,0], kbAx:[0,0,0,0], touchAx:[0,0,0,0], gpAx:[0,0,0,0], spec:null, games:[], covers:new Map(), asking:new Set(), system:"", telemetry:new Map(), lat:[], link:[], frameLat:[], inputLat:[], pending:new Map(), live:false, started:0, lastBytes:0, lastT:0, kbps:0, fps:0, frames:0, lastFrames:0, secret:"", code:"", name:"", stage:"idle", relay:null, debug:false, gpPresent:false, lastInput:0, watchAt:0 };
 window.__seat = S;
 
 function setErr(t) { $("jerr").textContent = t || ""; }
@@ -537,7 +547,7 @@ function fail(msg) {
 function onCtl(txt) {
   let m; try { m = JSON.parse(txt); } catch { return; }
   if (m.t === "seat") { S.msg = m; S.seat = m.seat; S.layout = LAYOUTS[m.layout] ? m.layout : "generic"; S.title = m.title || ""; S.spec = m.pad || null; $("games").hidden = !m.lib; if (!m.lib) closeLibrary(); else if ($("lib").classList.contains("on")) askLibrary(); buildPad(); S.hud = true; if (m.title) $("tag").textContent = m.title; setChip(); hudUpdate(); }
-  else if (m.t === "pong") { S.rtt = performance.now() - m.ts; S.lat.push(S.rtt); if (S.lat.length > 30) S.lat.shift(); steadyBuffer(); }
+  else if (m.t === "pong") { S.rtt = performance.now() - m.ts; S.lat.push(S.rtt); if (S.lat.length > 30) S.lat.shift(); }
   else if (m.t === "lib") onLibrary(m);
   else if (m.t === "cover") onCover(m);
   else if (m.t === "picked") asked("Asked your friend to play " + m.title);
@@ -549,20 +559,21 @@ function onCtl(txt) {
 }
 // How much picture to hold back (`bufferMs`): none on a clean link close by, a round trip while packets are being lost.
 function steadyBuffer() {
-  const ms = bufferMs(pct(S.lat, .5), S.lossy);
+  const ms = bufferMs(linkRtt(S.link, S.lat), S.lossy);
   if (ms === S.buffer || !S.pc || S.stalled) return; S.buffer = ms;
   for (const r of S.pc.getReceivers()) { try { r.jitterBufferTarget = ms; } catch {} try { r.playoutDelayHint = ms / 1000; } catch {} }
 }
-// Every two seconds: has the browser had to ask for resends? Only the video receiver's own report is read (a few entries, not the whole
-// connection's), so this costs the picture nothing.
+// Every two seconds: has the browser had to ask for resends, and how long is the round trip? Only the video receiver's own report is read (a few
+// entries, not the whole connection's), so this costs the picture nothing.
 const lossSt = { nacks: -1, at: -1e9 };
 function watchLoss() {
   if (S.lossTimer) return;
   S.lossTimer = setInterval(async () => {
     const r = S.pc && S.pc.getReceivers().find((x) => x.track && x.track.kind === "video"); if (!r || !r.getStats) return;
-    let nacks; try { (await r.getStats()).forEach((x) => { if (x.type === "inbound-rtp") nacks = x.nackCount; }); } catch { return; }
-    const lossy = lossStep(lossSt, performance.now(), nacks);
-    if (lossy !== !!S.lossy) { S.lossy = lossy; steadyBuffer(); }
+    let nacks, rtt; try { (await r.getStats()).forEach((x) => { if (x.type === "inbound-rtp") nacks = x.nackCount; else if (x.type === "candidate-pair" && x.currentRoundTripTime > 0 && (x.nominated || rtt === undefined)) rtt = x.currentRoundTripTime * 1000; }); } catch { return; }
+    if (rtt !== undefined) { S.link.push(rtt); if (S.link.length > 5) S.link.shift(); }
+    S.lossy = lossStep(lossSt, performance.now(), nacks);
+    steadyBuffer();
   }, 2000);
 }
 function pingLoop() { if (S.ctl && S.ctl.readyState === "open") S.ctl.send(JSON.stringify({ t: "ping", ts: performance.now() })); }
@@ -588,7 +599,7 @@ function setChip() {
 const hudPut = (id, text) => { const e = $(id); if (e.textContent !== text) e.textContent = text; e.hidden = !text; };
 function hudUpdate() {
   if (!S.debug) return;
-  const rtt = pct(S.lat, .5);
+  const rtt = linkRtt(S.link, S.lat);
   hudPut("h-ping", rtt >= 0 ? Math.round(rtt) + " ms ping" : ""); $("h-ping").className = rtt > 150 ? "warn" : "";
   hudPut("h-fps", S.fps + " fps"); $("h-fps").className = S.fps && S.fps < 25 ? "warn" : "";
   hudPut("h-mbps", (S.kbps / 1000).toFixed(1) + " Mbps");
@@ -620,7 +631,7 @@ function watchFrames() {
   v.requestVideoFrameCallback(cb);
 }
 const pct = (a, p) => { if (!a.length) return -1; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(s.length * p))]; };
-S.summary = () => ({ rttMs: pct(S.lat, .5), frameMs: { p50: pct(S.frameLat, .5), p95: pct(S.frameLat, .95), n: S.frameLat.length }, inputMs: { p50: pct(S.inputLat, .5), p95: pct(S.inputLat, .95), n: S.inputLat.length }, fps: S.fps, kbps: S.kbps, seat: S.seat, layout: S.layout, stage: S.stage });
+S.summary = () => ({ rttMs: linkRtt(S.link, S.lat), frameMs: { p50: pct(S.frameLat, .5), p95: pct(S.frameLat, .95), n: S.frameLat.length }, inputMs: { p50: pct(S.inputLat, .5), p95: pct(S.inputLat, .95), n: S.inputLat.length }, fps: S.fps, kbps: S.kbps, seat: S.seat, layout: S.layout, stage: S.stage });
 
 // Once a second: the picture's frame rate (cheap) and the "waiting for your friend" veil. The full transport statistics (getStats builds a
 // large report on the page's thread) are read only while connection details are on.

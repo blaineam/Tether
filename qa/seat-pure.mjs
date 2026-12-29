@@ -19,7 +19,7 @@ const db = JSON.parse(fs.readFileSync(skinsPath, "utf8")).skins;
 
 const between = (a, b) => { const i = html.indexOf(a), j = html.indexOf(b, i); assert.ok(i >= 0 && j > i, `markers ${a} .. ${b} in the page`); return html.slice(i + a.length, j); };
 const P = new Function(between("// <pure>", "// </pure>") + `
-  return { BUTTON_BITS, DIRS, BAR_H, S_MIN, skinPlan, skinHands, skinRects, routeNew, routeTouches, routeSame, routeCopy, skinControlAt, sendDecide, inputMsg, coalesce, buzzOk, stallStep, stallLate, resolveDebug, fullscreenApi, genMask, fsStep, FS_FAIL_MS, fitBox, STALL_MS, STALL_BUSY_MS, videoCodecs, bufferMs, lossStep, LOSS_HOLD_MS };`)();
+  return { BUTTON_BITS, DIRS, BAR_H, S_MIN, skinPlan, skinHands, skinRects, routeNew, routeTouches, routeSame, routeCopy, skinControlAt, sendDecide, inputMsg, coalesce, buzzOk, stallStep, stallLate, resolveDebug, fullscreenApi, genMask, fsStep, FS_FAIL_MS, fitBox, STALL_MS, STALL_BUSY_MS, videoCodecs, bufferMs, linkRtt, lossStep, LOSS_HOLD_MS };`)();
 
 const results = [];
 function test(name, fn) { try { fn(); results.push(true); console.log("ok   ", name); } catch (e) { results.push(false); console.log("FAIL ", name, "\n     ", e.message.split("\n").slice(0, 8).join("\n      ")); } }
@@ -183,13 +183,24 @@ test("the offer asks for H.264 and its retransmission format, and nothing else",
 test("the picture is held back by a round trip only while packets are being lost", () => {
   assert.equal(P.bufferMs(30, false), 0); assert.equal(P.bufferMs(90, false), 0, "a clean link keeps no buffer");
   assert.equal(P.bufferMs(160, false), 80); assert.equal(P.bufferMs(400, false), 120);
-  assert.equal(P.bufferMs(90, true), 130, "a resend takes a round trip: hold the picture that long and the repair is invisible");
+  assert.equal(P.bufferMs(90, true), 140, "a resend takes a round trip: hold the picture that long and the repair is invisible");
   assert.equal(P.bufferMs(5, true), 60); assert.equal(P.bufferMs(400, true), 200, "never more than a fifth of a second");
+  assert.equal(P.bufferMs(91, true), P.bufferMs(99, true), "a wobble of a few ms does not move the target");
   const st = { nacks: -1, at: -1e9 };
   assert.equal(P.lossStep(st, 0, 0), false, "the first reading only sets the baseline"); assert.equal(P.lossStep(st, 2000, 0), false);
   assert.equal(P.lossStep(st, 4000, 3), true, "resends were asked for"); assert.equal(P.lossStep(st, 6000, 3), true);
   assert.equal(P.lossStep(st, 4000 + P.LOSS_HOLD_MS - 1, 3), true); assert.equal(P.lossStep(st, 4000 + P.LOSS_HOLD_MS, 3), false, "calm again after the hold");
   assert.equal(P.lossStep(st, 30000, undefined), false, "a browser without the counter never reads as lossy");
+});
+test("tapping does not hold the picture back: the round trip is the connection's own, not the page's ping", () => {
+  // Real numbers from a 60 ms link in Chrome: the ping reads 66 ms at rest and 131 ms while tapping, the connection 60 to 62 ms throughout.
+  const calm = [66, 66, 66, 67, 66], tapping = [132, 131, 131, 131, 131], own = [61, 60, 62, 60, 61];
+  assert.equal(P.linkRtt(own, tapping), 61); assert.equal(P.bufferMs(P.linkRtt(own, tapping), false), 0, "a clean near link keeps no buffer while tapping");
+  assert.equal(P.bufferMs(P.linkRtt(own, tapping), true), P.bufferMs(P.linkRtt(own, calm), true), "and a lossy one keeps the same buffer as at rest");
+  assert.equal(P.linkRtt([61, 60, 400, 62, 60], calm), 61, "one odd reading is ignored");
+  assert.equal(P.linkRtt([], calm), 66, "the ping stands in until the connection has measured"); assert.equal(P.linkRtt([], []), -1);
+  const src = between("// ---------- control channel ----------", "// ---------- connection details (debug) ----------");
+  assert.ok(!/bufferMs\(pct\(S\.lat/.test(src) && /bufferMs\(linkRtt\(S\.link, S\.lat\)/.test(src), "the page's buffer goes by linkRtt");
 });
 test("coalescing: any number of events in a frame cost one pass", () => {
   const queue = []; let runs = 0; const go = P.coalesce((f) => queue.push(f), () => runs++);
