@@ -15,6 +15,8 @@ Attribution to carry in any shipped web build:
 > Word frequency ordering derived from hermitdave/FrequencyWords (MIT License).
 > Word validity from the ENABLE word list (public domain).
 
+The full MIT notice ships with the web page as `web/public/kern/data/NOTICE.txt`.
+
 ## Parity notes
 * Seeds use SHA-256 (`sha256.rs`), replacing CryptoKit; first 8 bytes big-endian.
 * Swift's `shuffle(using:)` / `Int.random(in:using:)` (Lemire bounded draw) are reproduced in `rng.rs`.
