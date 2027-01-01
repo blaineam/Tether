@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The repository carries its AGPL license text, every web page links to the source, and the Kern page credits the word-ranking data (FrequencyWords, MIT).
+- Updated the relay's development tooling (`ws` 8.23.4) and pinned the workflow actions.
+
 ## Unreleased (seat-perf)
 
 ### Fixed

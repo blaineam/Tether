@@ -18,14 +18,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: node qa/seat-pure.mjs
   layers:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy: { fail-fast: false, matrix: { turn: [sideways, upright] } }
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: npm install --no-save --no-package-lock --ignore-scripts playwright-core@1.63.0
         working-directory: qa
       - run: node qa/seat-layers.mjs ${{ matrix.turn }}
